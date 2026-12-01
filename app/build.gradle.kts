@@ -82,7 +82,10 @@ val releaseKeystorePassword: String? = providers.environmentVariable("BM_KEYSTOR
 android {
     namespace = "de.bikemaintainer.app"
     compileSdk {
-        version = release(37)
+        // Compose 1.13 (BOM 2026.11) requires compiling against API 37.1.
+        version = release(37) {
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {
@@ -150,6 +153,11 @@ configurations.matching { it.name.endsWith("RuntimeClasspath") && !it.name.conta
 }
 
 dependencies {
+    constraints {
+        implementation(libs.guava) {
+            because("CameraX 1.7 brings in Guava 33.2.1 with CVE-2026-102554 (fixed in 33.7.2)")
+        }
+    }
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.appcompat)
