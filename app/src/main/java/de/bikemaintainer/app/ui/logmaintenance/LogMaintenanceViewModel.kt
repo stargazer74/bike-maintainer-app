@@ -53,7 +53,6 @@ data class ShimState(
 /** How a logged maintenance ended; the vehicle screen shows the matching message. */
 enum class LogResult {
     SAVED,
-    SAVED_MILEAGE_FAILED,
 
     /** No connection: kept on the device and sent later (app#65). */
     QUEUED,
@@ -82,7 +81,6 @@ data class LogMaintenanceUiState(
     val mileageInput: String = "",
     val selected: Set<Long> = emptySet(),
     val notes: String = "",
-    val raiseMileage: Boolean = true,
     val saving: Boolean = false,
     val error: LogError? = null,
     /** Templates, target values and last measurements; `null` until loaded. The form works without them. */
@@ -106,14 +104,6 @@ data class LogMaintenanceUiState(
 ) {
     /** No edits and no save: a save is running or the log is already saved. */
     val locked: Boolean get() = saving || finished
-
-    /** A valid mileage above the vehicle's current one can be written back to the vehicle. */
-    val offerRaise: Boolean
-        get() {
-            val current = vehicle?.currentMileage ?: return false
-            val km = parseMileage(mileageInput) ?: return false
-            return km > current
-        }
 }
 
 class LogMaintenanceViewModel(
@@ -209,7 +199,6 @@ class LogMaintenanceViewModel(
                                     mileageInput = savedState.get<String>(KEY_MILEAGE).orEmpty(),
                                     date = savedState.get<Long>(KEY_DATE)?.let(LocalDate::ofEpochDay) ?: today(),
                                     notes = savedState.get<String>(KEY_NOTES).orEmpty(),
-                                    raiseMileage = savedState.get<Boolean>(KEY_RAISE) ?: true,
                                     measurements = restoreMeasurements(),
                                     removedTasks = removed,
                                 )
@@ -222,7 +211,6 @@ class LogMaintenanceViewModel(
                                     mileageInput = queued.mileage.toString(),
                                     date = queued.date,
                                     notes = queued.notes.orEmpty(),
-                                    raiseMileage = queued.raiseMileageTo != null,
                                     measurements = queued.measurements?.toDrafts(decimalSeparator) ?: MeasurementDrafts(),
                                     removedTasks = removed,
                                 )
@@ -263,8 +251,6 @@ class LogMaintenanceViewModel(
     fun toggleTask(id: Long) = edit { it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id) }
 
     fun onNotes(text: String) = edit { it.copy(notes = text.capNotes()) }
-
-    fun onRaiseMileage(raise: Boolean) = edit { it.copy(raiseMileage = raise) }
 
     /** Adds a template that fits the vehicle; valve rows and chain links are prefilled from the vehicle. */
     fun addTemplate(template: MeasurementTemplate) {
@@ -362,7 +348,6 @@ class LogMaintenanceViewModel(
                     replacePending(pendingId, s, km)
                     return
                 }
-                val raise = s.offerRaise && s.raiseMileage
                 viewModelScope.launch {
                     val result = maintenance.logMaintenance(
                         vehicleId,
@@ -372,20 +357,13 @@ class LogMaintenanceViewModel(
                         s.notes.ifBlank { null },
                         s.measurements.toMeasurements().takeUnless { it.isEmpty },
                         clientEntryId = clientEntryId(),
-                        raiseMileageTo = if (raise) km else null,
                         taskNames = s.tasks.filter { it.id in s.selected }.associate { it.id to it.name },
                     )
                     when (result) {
                         is Outcome.Failure -> onSaveFailed(result.error)
                         is Outcome.Success -> {
-                            // The log exists now (or waits on the device with the raise); a failing raise must never
-                            // lead to sending it again.
-                            val done = when {
-                                result.value == Recorded.QUEUED -> LogResult.QUEUED
-                                raise && vehicles.raiseMileage(vehicleId, km) is Outcome.Failure ->
-                                    LogResult.SAVED_MILEAGE_FAILED
-                                else -> LogResult.SAVED
-                            }
+                            // The server raises the vehicle's mileage with a log above it (backend#90).
+                            val done = if (result.value == Recorded.QUEUED) LogResult.QUEUED else LogResult.SAVED
                             savedState[KEY_RESULT] = done.name
                             shimJob?.cancel()
                             _state.update { it.copy(saving = false, finished = true, done = done) }
@@ -398,10 +376,9 @@ class LogMaintenanceViewModel(
 
     /**
      * Saves the edited entry back into the queue (app#70) instead of sending a new log; it keeps its id, so it never
-     * becomes a second log on the server. The raise choice is kept with it, as when it was recorded.
+     * becomes a second log on the server.
      */
     private fun replacePending(id: String, s: LogMaintenanceUiState, km: Int) {
-        val raise = s.offerRaise && s.raiseMileage
         val log = PendingLog(
             date = s.date,
             mileage = km,
@@ -409,7 +386,6 @@ class LogMaintenanceViewModel(
             taskNames = s.tasks.filter { it.id in s.selected }.associate { it.id to it.name },
             notes = s.notes.ifBlank { null },
             measurements = s.measurements.toMeasurements().takeUnless { it.isEmpty },
-            raiseMileageTo = if (raise) km else null,
         )
         viewModelScope.launch {
             if (pending.replaceLog(id, log)) {
@@ -490,7 +466,6 @@ class LogMaintenanceViewModel(
         savedState[KEY_MILEAGE] = s.mileageInput
         savedState[KEY_DATE] = s.date.toEpochDay()
         savedState[KEY_NOTES] = s.notes
-        savedState[KEY_RAISE] = s.raiseMileage
         savedState[KEY_MEASUREMENTS] = Json.encodeToString(s.measurements)
     }
 
@@ -510,7 +485,6 @@ class LogMaintenanceViewModel(
         const val KEY_MILEAGE = "log_mileage"
         const val KEY_DATE = "log_date"
         const val KEY_NOTES = "log_notes"
-        const val KEY_RAISE = "log_raise"
         const val KEY_RESULT = "log_done"
         const val KEY_MEASUREMENTS = "log_measurements"
         const val KEY_ENTRY_ID = "log_entry_id"

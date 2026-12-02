@@ -27,7 +27,9 @@ enum class SyncResult {
 /**
  * Sends the [outbox] in the order it was recorded (app#65). Safe to repeat at any point:
  * - a mileage only raises (`PUT …/mileage`, same value → unchanged, lower → `MILEAGE_BELOW_CURRENT`);
- * - a log carries its `clientEntryId`; one the server already has comes back instead of a second one.
+ * - a log carries its `clientEntryId`; one the server already has comes back instead of a second one. The server
+ *   raises the vehicle's mileage with a log above it (backend#90); entries of older app versions still carry a
+ *   `raiseMileageTo`, which is no longer read.
  *
  * Before a log is sent the first time, the vehicle's logs are checked for one on the same day with the same tasks
  * (recorded twice, e.g. once in the web app): such a log waits for the user's decision instead of being sent.
@@ -53,9 +55,6 @@ class OutboxSync(
         data class Problem(val problem: PendingProblem) : Step
 
         data class Duplicate(val date: String) : Step
-
-        /** The log is saved, the mileage raise is still to do: the entry continues as a mileage. */
-        data class MileageLeft(val mileage: Int) : Step
     }
 
     /** A read or write error of the outbox is [SyncResult.RETRY]: nothing is lost, the next run tries again. */
@@ -78,12 +77,6 @@ class OutboxSync(
                 Step.Stop -> return SyncResult.STOP
                 is Step.Problem -> outbox.update(entry.id) { if (it.sameAs(entry)) it.copy(problem = step.problem.name) else it }
                 is Step.Duplicate -> outbox.update(entry.id) { if (it.sameAs(entry)) it.copy(duplicateOn = step.date) else it }
-                is Step.MileageLeft -> {
-                    outbox.update(entry.id) {
-                        if (it.sameAs(entry)) it.copy(log = null, raiseMileageTo = null, mileage = step.mileage) else it.copy(edited = true)
-                    }
-                    return SyncResult.RETRY
-                }
             }
         }
         return SyncResult.DONE
@@ -124,12 +117,7 @@ class OutboxSync(
             else -> null
         }
         if (result is Outcome.Failure && result.error != AppError.Http(-1, null)) return step(result.error)
-        val raise = entry.raiseMileageTo ?: return Step.Sent
-        return when (sendMileage(entry.vehicleId, raise)) {
-            Step.Retry, Step.Stop -> Step.MileageLeft(raise)
-            // Raised, or it cannot be (the server is already higher, …): the log is in, that is what counts.
-            else -> Step.Sent
-        }
+        return Step.Sent
     }
 
     private fun step(error: AppError): Step = when (error) {

@@ -104,14 +104,13 @@ class LogMaintenanceViewModelTest {
         assertTrue(vehicles.updateMileageCalls.isEmpty())
     }
 
-    @Test fun withoutConnectionTheLogIsQueuedWithTheRaiseAndNotRaisedNow() {
+    @Test fun withoutConnectionTheLogIsQueued() {
         maintenance.logQueued = true
         val vm = viewModel()
         vm.onMileageInput("24800")
         vm.save()
         assertEquals(LogResult.QUEUED, vm.state.value.done)
-        assertEquals(listOf<Int?>(24800), maintenance.logRaises)
-        // The queued log raises the mileage itself once it is sent.
+        assertEquals(24800, maintenance.logCalls.single().mileage)
         assertTrue(vehicles.updateMileageCalls.isEmpty())
     }
 
@@ -127,40 +126,22 @@ class LogMaintenanceViewModelTest {
         assertEquals(1, maintenance.logEntryIds.toSet().size)
     }
 
-    @Test fun higherMileageRaisesVehicle() {
+    @Test fun higherMileageIsOnlyLoggedTheServerRaisesTheVehicle() {
         val vm = viewModel()
         vm.onMileageInput("24800")
-        assertTrue(vm.state.value.offerRaise)
         vm.save()
-        assertEquals(listOf(vehicle.id to 24800), vehicles.updateMileageCalls)
-        assertEquals(LogResult.SAVED, vm.state.value.done)
-    }
-
-    @Test fun raiseUncheckedDoesNotUpdate() {
-        val vm = viewModel()
-        vm.onMileageInput("24800")
-        vm.onRaiseMileage(false)
-        vm.save()
+        assertEquals(24800, maintenance.logCalls.single().mileage)
+        // No separate PUT /mileage: the server raises the vehicle's mileage with the log (backend#90).
         assertTrue(vehicles.updateMileageCalls.isEmpty())
         assertEquals(LogResult.SAVED, vm.state.value.done)
     }
 
-    @Test fun lowerMileageIsAllowedWithoutRaise() {
+    @Test fun lowerMileageIsAllowed() {
         val vm = viewModel()
         vm.onMileageInput("20000")
-        assertFalse(vm.state.value.offerRaise)
         vm.save()
         assertEquals(20000, maintenance.logCalls.single().mileage)
         assertTrue(vehicles.updateMileageCalls.isEmpty())
-    }
-
-    @Test fun raiseFailureStillFinishesAsSaved() {
-        val vm = viewModel()
-        vehicles.updateMileageResult = Outcome.Failure(AppError.Network)
-        vm.onMileageInput("24800")
-        vm.save()
-        assertEquals(LogResult.SAVED_MILEAGE_FAILED, vm.state.value.done)
-        assertEquals(1, maintenance.logCalls.size)
     }
 
     @Test fun saveFailureKeepsInput() {
@@ -248,14 +229,12 @@ class LogMaintenanceViewModelTest {
         first.toggleTask(3)
         first.onDate(today.minusDays(3))
         first.onMileageInput("24800")
-        first.onRaiseMileage(false)
         // A new ViewModel with the same handle stands for the restored process: the saved form wins over the prefill.
         val state = viewModel(handle).state.value
         assertEquals("Neues Öl", state.notes)
         assertEquals(setOf(1L, 3L), state.selected)
         assertEquals(today.minusDays(3), state.date)
         assertEquals("24800", state.mileageInput)
-        assertFalse(state.raiseMileage)
         assertEquals(vehicle, state.vehicle)
     }
 
