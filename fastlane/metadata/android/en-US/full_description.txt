@@ -1,4 +1,6 @@
-Bike Maintainer reminds you of due maintenance for your motorcycles and cars – by mileage or by time, whichever comes first. The app goes with the web app: you enter the mileage and the work you have done right at the vehicle.
+Bike Maintainer is the companion app to the Bike Maintainer web portal. You set up vehicles and maintenance plans in the web portal – on bike-maintainer.de or on your own server. The app is for on the go: you enter the mileage and the work you have done right at the vehicle. It does not work without a Bike Maintainer server.
+
+It reminds you of due maintenance for your vehicles – motorcycles, cars, bicycles, e-bikes, quads and scooters – by mileage or by time, whichever comes first.
 
 What the app does
 • All vehicles with their due status at a glance: red overdue, yellow due soon
@@ -13,7 +15,7 @@ Online account or your own server
 The app works with a Bike Maintainer server:
 • An online account on bike-maintainer.de – you can create it right in the app.
 • Your own server, for example at home on a PC or Raspberry Pi. In household mode everyone picks their profile without a password, and you take over the server address with a QR code.
-You add vehicles and maintenance plans in the web app.
+You add vehicles and maintenance plans in the web portal, which also runs on your own server.
 
 Privacy
 • No ads, no tracking, no analytics

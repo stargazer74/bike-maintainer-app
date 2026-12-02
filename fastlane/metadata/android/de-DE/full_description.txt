@@ -1,4 +1,6 @@
-Bike Maintainer erinnert dich an fällige Wartungen deiner Motorräder und Autos – nach Kilometern oder nach Zeit, je nachdem, was zuerst eintritt. Die App begleitet die Web-App: Kilometerstand und erledigte Arbeiten trägst du direkt am Fahrzeug ein.
+Bike Maintainer ist die Begleit-App zum Bike-Maintainer-Webportal. Fahrzeuge und Wartungspläne legst du im Webportal an – auf bike-maintainer.de oder auf deinem eigenen Server. Die App ist für unterwegs: Kilometerstand und erledigte Arbeiten trägst du direkt am Fahrzeug ein. Ohne Bike-Maintainer-Server funktioniert sie nicht.
+
+Sie erinnert dich an fällige Wartungen deiner Fahrzeuge – Motorräder, Autos, Fahrräder, E-Bikes, Quads und Roller –, nach Kilometern oder nach Zeit, je nachdem, was zuerst eintritt.
 
 Was die App kann
 • Alle Fahrzeuge mit ihrem Fälligkeitsstatus auf einen Blick: rot überfällig, gelb bald fällig
@@ -13,7 +15,7 @@ Online-Konto oder eigener Server
 Die App arbeitet mit einem Bike-Maintainer-Server:
 • Online-Konto auf bike-maintainer.de – du kannst es direkt in der App anlegen.
 • Eigener Server, zum Beispiel zu Hause auf einem PC oder Raspberry Pi. Im Haushaltsmodus wählt jede Person ihr Profil ohne Passwort, und die Serveradresse übernimmst du per QR-Code.
-Fahrzeuge und Wartungspläne legst du in der Web-App an.
+Fahrzeuge und Wartungspläne legst du im Webportal an, das auch auf deinem eigenen Server läuft.
 
 Privatsphäre
 • Keine Werbung, kein Tracking, keine Analyse

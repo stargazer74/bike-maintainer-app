@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsNotEnabled
+import de.bikemaintainer.app.BuildConfig
 import de.bikemaintainer.app.domain.AppError
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.data.storage.StoredSettings
@@ -150,5 +151,25 @@ class SettingsScreenTest {
         auth.settings.value = StoredSettings("https://h", ServerMode.HOUSEHOLD, null, 3)
         show()
         compose.onNodeWithText("Konto löschen").assertDoesNotExist()
+    }
+
+    private val companion = "Bike Maintainer ist die Begleit-App zum Webportal."
+    private val version = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+
+    @Test fun aboutSectionSaysWhatTheAppIsAndShowsTheVersion() {
+        show()
+        compose.onNodeWithText("Über die App").assertExists()
+        compose.onNodeWithText(companion, substring = true).assertExists()
+        compose.onNodeWithText(version).assertExists()
+    }
+
+    // The legal links need the website address from the server config; the about section must not depend on it.
+    @Test fun aboutSectionIsAlsoShownInHouseholdModeWithoutWebsite() {
+        auth.settings.value = StoredSettings("https://h", ServerMode.HOUSEHOLD, null, 3)
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithText("Rechtliches").assertDoesNotExist()
+        compose.onNodeWithText(companion, substring = true).assertExists()
+        compose.onNodeWithText(version).assertExists()
     }
 }

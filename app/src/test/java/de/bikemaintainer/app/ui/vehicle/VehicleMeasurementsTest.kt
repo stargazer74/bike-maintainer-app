@@ -85,7 +85,7 @@ class VehicleMeasurementsTest {
         compose.onNodeWithText("0,05 mm").assertExists()
         compose.onNodeWithText("max. 320 mm über 20 Glieder").assertExists()
         compose.onNodeWithText("2,5 bar").assertExists()
-        compose.onNodeWithText("Sollwerte werden in der Web-App gepflegt.").assertExists()
+        compose.onNodeWithText("Sollwerte werden im Webportal gepflegt.").assertExists()
     }
 
     @Test fun emptyStatesExplainWhatToDo() {
@@ -96,7 +96,7 @@ class VehicleMeasurementsTest {
             ),
         )
         compose.onNodeWithText("Noch keine Messwerte erfasst. Du trägst sie beim Erfassen einer Wartung ein.").performScrollTo()
-        compose.onNodeWithText("Noch keine Sollwerte – trage sie in der Web-App unter „Sollwerte“ ein.").performScrollTo()
+        compose.onNodeWithText("Noch keine Sollwerte – trage sie im Webportal unter „Sollwerte“ ein.").performScrollTo()
     }
 
     @Test fun nothingWithoutTemplates() {

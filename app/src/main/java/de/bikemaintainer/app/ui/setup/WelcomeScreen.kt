@@ -45,6 +45,12 @@ fun WelcomeScreen(onOnlineAccount: () -> Unit, onOwnServer: () -> Unit) {
             modifier = Modifier.width(160.dp).align(Alignment.CenterHorizontally),
         )
         Text(text = stringResource(R.string.welcome_title), style = MaterialTheme.typography.titleLarge)
+        // People take the app for the whole product; it is the companion to the web portal and needs a server.
+        Text(
+            text = stringResource(R.string.companion_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Choice(R.string.welcome_online, R.string.welcome_online_text, onOnlineAccount)
         Choice(R.string.welcome_own_server, R.string.welcome_own_server_text, onOwnServer)
     }

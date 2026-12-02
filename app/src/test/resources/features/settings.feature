@@ -19,6 +19,14 @@ Feature: Settings and account
     And I click "Server wechseln"
     Then I see the text "Wie nutzt du Bike Maintainer?"
 
+  # Tests build without -Pbm.version, so the development version is shown.
+  Scenario: The settings say what the app is and which version is installed
+    Given I open the app
+    When I click "Einstellungen"
+    Then I see the text "Über die App"
+    And I see the text "Bike Maintainer ist die Begleit-App zum Webportal."
+    And I see the text "Version 0.0.0-dev (1)"
+
   @wip
   Scenario: Deleting the account
     Given I open the app
