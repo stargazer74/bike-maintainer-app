@@ -32,8 +32,8 @@ interface MaintenanceRepository {
 
     /**
      * [clientEntryId] identifies this recording: the same id twice never creates two logs (keep it across retries of
-     * the same form). Without a connection the log is kept on the device and sent later ([Recorded.QUEUED]); then
-     * the vehicle's mileage is raised to [raiseMileageTo] after it, if given.
+     * the same form). Without a connection the log is kept on the device and sent later ([Recorded.QUEUED]). The
+     * server raises the vehicle's mileage with a log above it (backend#90).
      */
     suspend fun logMaintenance(
         vehicleId: Long,
@@ -43,7 +43,6 @@ interface MaintenanceRepository {
         notes: String?,
         measurements: Measurements? = null,
         clientEntryId: UUID = UUID.randomUUID(),
-        raiseMileageTo: Int? = null,
         /** Kept with a queued log, to name a task deleted before it is sent (app#70). */
         taskNames: Map<Long, String> = emptyMap(),
     ): Outcome<Recorded>
@@ -96,7 +95,6 @@ class ApiMaintenanceRepository(
     private suspend fun queued(
         vehicleId: Long,
         request: MaintenanceLogRequest,
-        raiseMileageTo: Int?,
         taskNames: Map<Long, String>,
     ): Outcome<Recorded> {
         val entry = OutboxEntry(
@@ -104,7 +102,6 @@ class ApiMaintenanceRepository(
             vehicleId = vehicleId,
             createdAt = clock.millis(),
             log = request,
-            raiseMileageTo = raiseMileageTo,
             taskNames = taskNames.filterKeys { it in request.performedTaskIds.orEmpty() },
         )
         return if (pending!!.enqueue(entry)) Outcome.Success(Recorded.QUEUED) else Outcome.Failure(AppError.Storage)
@@ -119,7 +116,6 @@ class ApiMaintenanceRepository(
         notes: String?,
         measurements: Measurements?,
         clientEntryId: UUID,
-        raiseMileageTo: Int?,
         taskNames: Map<Long, String>,
     ): Outcome<Recorded> {
         val request = logRequest(clientEntryId, performedAt, mileage, taskIds, notes, measurements)
@@ -128,7 +124,7 @@ class ApiMaintenanceRepository(
         return when {
             result is Outcome.Success -> Outcome.Success(Recorded.SAVED)
             result is Outcome.Failure && result.error == AppError.Network && pending != null ->
-                queued(vehicleId, request, raiseMileageTo, taskNames)
+                queued(vehicleId, request, taskNames)
             else -> result as Outcome.Failure
         }
     }

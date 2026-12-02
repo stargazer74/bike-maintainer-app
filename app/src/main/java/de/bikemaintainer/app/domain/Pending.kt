@@ -51,7 +51,6 @@ data class PendingLog(
     val taskNames: Map<Long, String> = emptyMap(),
     val notes: String? = null,
     val measurements: Measurements? = null,
-    val raiseMileageTo: Int? = null,
 )
 
 /** How a recording ended: on the server, or kept on the device until there is a connection. */

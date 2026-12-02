@@ -298,18 +298,6 @@ class AppNavGraphTest {
         assertEquals(listOf("VehiclesRoute", "VehicleRoute", "LogMaintenanceRoute"), stack())
     }
 
-    @Test fun raiseFailureShowsSavedMileageFailed() {
-        vehicles.updateMileageResult = Outcome.Failure(AppError.Network)
-        openLog()
-        compose.onNode(hasSetTextAction() and hasText("Kilometerstand (km)")).performTextClearance()
-        compose.onNode(hasSetTextAction() and hasText("Kilometerstand (km)")).performTextInput("12400")
-        compose.onNodeWithText("Speichern").performScrollTo().performClick()
-        compose.waitForIdle()
-        assertEquals(listOf("VehiclesRoute", "VehicleRoute"), stack())
-        compose.onNodeWithText("Wartung gespeichert, aber der Kilometerstand konnte nicht angehoben werden.").assertExists()
-        assertEquals(1, maintenance.logCalls.size)
-    }
-
     /** The camera is not available in tests: the photo goes straight to the screen's ViewModel. */
     private fun photographOdometer() {
         compose.onNodeWithContentDescription("Tacho fotografieren").performClick()

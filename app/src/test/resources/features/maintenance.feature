@@ -10,20 +10,20 @@ Feature: Recording a maintenance
     When I open the vehicle "Africa Twin"
     And I click "Wartung erfassen"
     And I fill in "Kilometerstand (km)" with "12500"
-    And I click "Speichern"
+    Then I do not see the text "Kilometerstand des Fahrzeugs auf 12.500 km anheben"
+    When I click "Speichern"
     Then I see the text "Wartung gespeichert."
     And the backend stored a maintenance log for "Africa Twin" at 12500 km with the task "Ölwechsel"
     And the backend has the vehicle "Africa Twin" with 12500 km
 
-  Scenario: Recording without raising the mileage of the vehicle
+  Scenario: Recording with a lower mileage keeps the mileage of the vehicle
     Given I open the app
     When I open the vehicle "Africa Twin"
     And I click "Wartung erfassen"
-    And I fill in "Kilometerstand (km)" with "12500"
-    And I check "Kilometerstand des Fahrzeugs auf 12.500 km anheben"
+    And I fill in "Kilometerstand (km)" with "12000"
     And I click "Speichern"
     Then I see the text "Wartung gespeichert."
-    And the backend stored a maintenance log for "Africa Twin" at 12500 km with the task "Ölwechsel"
+    And the backend stored a maintenance log for "Africa Twin" at 12000 km with the task "Ölwechsel"
     And the backend has the vehicle "Africa Twin" with 12345 km
 
   Scenario: A maintenance needs a performed task

@@ -135,7 +135,6 @@ fun VehicleScreen(
     val currentShown by rememberUpdatedState(onLogResultShown)
     // The messages are resolved up front: stringResource is not available inside the effect.
     val saved = stringResource(R.string.log_saved)
-    val savedMileageFailed = stringResource(R.string.log_saved_mileage_failed)
     val queued = stringResource(R.string.log_queued)
     val updated = stringResource(R.string.pending_edit_saved)
     val mileageQueued = stringResource(R.string.mileage_queued)
@@ -154,10 +153,8 @@ fun VehicleScreen(
         scope.launch { snackbarHost.showSnackbar(mileageQueued, duration = SnackbarDuration.Long) }
     }
     LaunchedEffect(result) {
-        // The partial failure asks the user to act (enter the mileage again), so it stays longer.
         val (message, duration) = when (result) {
             LogResult.SAVED.name -> saved to SnackbarDuration.Short
-            LogResult.SAVED_MILEAGE_FAILED.name -> savedMileageFailed to SnackbarDuration.Long
             LogResult.QUEUED.name -> queued to SnackbarDuration.Long
             LogResult.UPDATED.name -> updated to SnackbarDuration.Short
             else -> return@LaunchedEffect

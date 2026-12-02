@@ -456,6 +456,8 @@ class FakeBackend(
         )
         logs += response
         taskIds.forEach { id -> tasks[id]?.let { tasks[id] = it.copy(lastServiceMileage = log.mileageAtPerformed, lastServiceDate = log.performedAt) } }
+        // Like the server since backend#90: a log above the vehicle's mileage raises it, a lower one changes nothing.
+        if (log.mileageAtPerformed > vehicle.currentMileage) vehicles[vehicle.id] = vehicle.copy(currentMileage = log.mileageAtPerformed)
         return ok(MaintenanceLogResponse.serializer(), response, code = 201)
     }
 

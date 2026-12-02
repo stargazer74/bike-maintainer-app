@@ -26,8 +26,6 @@ data class OutboxEntry(
     val createdAt: Long,
     val mileage: Int? = null,
     val log: MaintenanceLogRequest? = null,
-    /** After the log is saved, the vehicle's mileage is raised to this (the "raise mileage" choice of the form). */
-    val raiseMileageTo: Int? = null,
     /** The user confirmed sending it although the server has a maintenance on the same day with the same tasks. */
     val confirmed: Boolean = false,
     /** ISO date of the possible duplicate on the server; set while waiting for the user's decision. */

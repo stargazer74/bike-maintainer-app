@@ -97,12 +97,12 @@ class LogMaintenanceScreenTest {
         assertEquals(0, maintenance.logCalls.size)
     }
 
-    @Test fun raiseCheckboxAppearsForHigherMileage() {
+    @Test fun noRaiseChoiceForAHigherMileage() {
         show()
-        compose.onNodeWithText("Kilometerstand des Fahrzeugs auf 24.800 km anheben").assertDoesNotExist()
         compose.onNode(hasSetTextAction() and hasText("Kilometerstand (km)")).performTextClearance()
         compose.onNode(hasSetTextAction() and hasText("Kilometerstand (km)")).performTextInput("24800")
-        compose.onNodeWithText("Kilometerstand des Fahrzeugs auf 24.800 km anheben").assertIsOn()
+        // The server raises the vehicle's mileage with the log (backend#90): nothing to choose.
+        compose.onNodeWithText("anheben", substring = true).assertDoesNotExist()
     }
 
     @Test fun taskRowIsOneToggleableNode() {

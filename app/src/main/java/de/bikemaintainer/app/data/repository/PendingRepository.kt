@@ -105,7 +105,6 @@ class PendingRepository(
             taskNames = entry.taskNames,
             notes = log.notes,
             measurements = log.measurements?.toDomain(),
-            raiseMileageTo = entry.raiseMileageTo,
         )
     }
 
@@ -123,7 +122,6 @@ class PendingRepository(
                 found = true
                 entry.copy(
                     log = logRequest(UUID.fromString(id), log.date, log.mileage, log.taskIds, log.notes, log.measurements),
-                    raiseMileageTo = log.raiseMileageTo,
                     taskNames = log.taskNames.filterKeys { it in log.taskIds },
                     confirmed = entry.confirmed || entry.duplicateOn != null,
                     problem = null,

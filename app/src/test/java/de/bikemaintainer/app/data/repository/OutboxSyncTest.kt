@@ -60,7 +60,7 @@ class OutboxSyncTest {
         """{"id":9,"vehicleId":3,"performedAt":"$date","mileageAtPerformed":24100,"materials":[],"currency":"EUR",
         "createdAt":"2026-11-09T10:00:00Z","performedTaskIds":$tasks${if (id != null) ",\"clientEntryId\":\"$id\"" else ""}}"""
 
-    private fun logEntry(raise: Int? = null) = OutboxEntry(
+    private fun logEntry() = OutboxEntry(
         id = entryId,
         vehicleId = 3,
         createdAt = 0,
@@ -70,7 +70,6 @@ class OutboxSyncTest {
             clientEntryId = UUID.fromString(entryId),
             performedTaskIds = setOf(1L),
         ),
-        raiseMileageTo = raise,
     )
 
     private fun requests(method: String) = env.requests.filter { it.method == method }
@@ -90,13 +89,30 @@ class OutboxSyncTest {
     }
 
     @Test
-    fun logIsSentWithItsIdAndTheMileageRaisedAfterIt() {
+    fun logIsSentWithItsIdAndNoSeparateMileage() {
         val (sync, pending) = setUp()
-        runBlocking { pending.enqueue(logEntry(raise = 24100)) }
+        runBlocking { pending.enqueue(logEntry()) }
         assertEquals(SyncResult.DONE, runBlocking { sync.run() })
         val post = requests("POST").single()
         assertEquals(entryId, Json.parseToJsonElement(post.body!!.utf8()).jsonObject["clientEntryId"]!!.jsonPrimitive.content)
-        assertEquals("/api/v1/vehicles/3/mileage", requests("PUT").single().url.encodedPath)
+        // The server raises the vehicle's mileage with the log itself (backend#90).
+        assertTrue(requests("PUT").isEmpty())
+        assertTrue(items(pending).isEmpty())
+    }
+
+    @Test
+    fun aLogQueuedByAnOlderAppVersionWithARaiseIsReadAndSentWithoutAMileageCall() {
+        // Stored before app#120: the entry still carries "raiseMileageTo".
+        File(tmp.root, "outbox").mkdirs()
+        File(tmp.root, "outbox/entries.json").writeText(
+            """[{"id":"$entryId","vehicleId":3,"createdAt":0,"raiseMileageTo":24100,"log":{"performedAt":"2026-11-09",""" +
+                """"mileageAtPerformed":24100,"clientEntryId":"$entryId","performedTaskIds":[1]}}]""",
+        )
+        val (sync, pending) = setUp()
+        assertEquals(PendingItem.Kind.MAINTENANCE, items(pending).single().kind)
+        assertEquals(SyncResult.DONE, runBlocking { sync.run() })
+        assertEquals(1, requests("POST").size)
+        assertTrue(requests("PUT").isEmpty())
         assertTrue(items(pending).isEmpty())
     }
 
@@ -177,20 +193,6 @@ class OutboxSyncTest {
     }
 
     @Test
-    fun aRaiseThatFailsAfterTheLogContinuesAsAMileage() {
-        val (sync, pending) = setUp()
-        answer = { req -> if (req.method == "PUT") json("{}", 503) else null }
-        runBlocking { pending.enqueue(logEntry(raise = 24100)) }
-        assertEquals(SyncResult.RETRY, runBlocking { sync.run() })
-        val left = items(pending).single()
-        assertEquals(PendingItem.Kind.MILEAGE, left.kind)
-        assertEquals(24100, left.mileage)
-        answer = { null }
-        assertEquals(SyncResult.DONE, runBlocking { sync.run() })
-        assertEquals(1, requests("POST").size) // the log was not sent twice
-    }
-
-    @Test
     fun notSignedInStops() {
         val (sync, pending) = setUp()
         answer = { json("{}", 401) }
@@ -210,7 +212,7 @@ class OutboxSyncTest {
         assertEquals(
             Outcome.Success(Recorded.QUEUED),
             runBlocking {
-                maintenance.logMaintenance(3, LocalDate.of(2026, 11, 9), 24100, setOf(1L), null, clientEntryId = id, raiseMileageTo = 24100)
+                maintenance.logMaintenance(3, LocalDate.of(2026, 11, 9), 24100, setOf(1L), null, clientEntryId = id)
             },
         )
         val items = items(pending)

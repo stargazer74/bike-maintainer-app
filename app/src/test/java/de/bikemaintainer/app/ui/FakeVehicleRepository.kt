@@ -124,7 +124,6 @@ class FakeMaintenanceRepository : MaintenanceRepository {
     /** [logMaintenance] answers [Recorded.QUEUED] instead of saving (no connection). */
     var logQueued = false
     val logEntryIds = mutableListOf<UUID>()
-    val logRaises = mutableListOf<Int?>()
     val logTaskNames = mutableListOf<Map<Long, String>>()
     var logGate: CompletableDeferred<Unit>? = null
     val logCalls = mutableListOf<LogCall>()
@@ -143,13 +142,11 @@ class FakeMaintenanceRepository : MaintenanceRepository {
         notes: String?,
         measurements: Measurements?,
         clientEntryId: UUID,
-        raiseMileageTo: Int?,
         taskNames: Map<Long, String>,
     ): Outcome<Recorded> {
         logCalls += LogCall(vehicleId, performedAt, mileage, taskIds, notes, measurements)
         logTaskNames += taskNames
         logEntryIds += clientEntryId
-        logRaises += raiseMileageTo
         logGate?.await()
         if (logQueued) return Outcome.Success(Recorded.QUEUED)
         return when (val result = logResult) {

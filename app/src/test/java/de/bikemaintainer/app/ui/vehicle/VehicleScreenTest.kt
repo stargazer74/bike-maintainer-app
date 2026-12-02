@@ -354,11 +354,6 @@ class VehicleScreenTest {
         compose.onNodeWithText("Wartung gespeichert.").assertDoesNotExist()
     }
 
-    @Test fun mileageFailedSnackbarStaysLonger() {
-        showLogResult(LogResult.SAVED_MILEAGE_FAILED)
-        compose.onNodeWithText("Wartung gespeichert, aber der Kilometerstand konnte nicht angehoben werden.").assertExists()
-    }
-
     @Test @Config(qualifiers = "de-h1600dp") fun pendingEntriesSayWhatHappensAndOfferTheChoices() {
         val sent = mutableListOf<String>()
         val discarded = mutableListOf<String>()

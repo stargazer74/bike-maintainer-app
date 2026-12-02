@@ -49,12 +49,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.bikemaintainer.app.R
 import de.bikemaintainer.app.domain.MaintenanceTask
-import de.bikemaintainer.app.domain.parseMileage
 import de.bikemaintainer.app.ui.odometer.OdometerCameraButton
 import de.bikemaintainer.app.ui.common.ErrorText
 import de.bikemaintainer.app.ui.common.LoadingIndicator
 import de.bikemaintainer.app.ui.common.StatusDot
-import de.bikemaintainer.app.ui.common.formatNumber
 import de.bikemaintainer.app.ui.common.isNotFound
 import de.bikemaintainer.app.ui.common.saveMessageRes
 import de.bikemaintainer.app.ui.common.statusColor
@@ -94,7 +92,6 @@ fun LogMaintenanceScreen(
             onMileage = viewModel::onMileageInput,
             onToggleTask = viewModel::toggleTask,
             onNotes = viewModel::onNotes,
-            onRaise = viewModel::onRaiseMileage,
             onSave = viewModel::save,
             onScanOdometer = onScanOdometer,
             measurements = MeasurementActions(
@@ -119,7 +116,6 @@ data class LogActions(
     val onMileage: (String) -> Unit,
     val onToggleTask: (Long) -> Unit,
     val onNotes: (String) -> Unit,
-    val onRaise: (Boolean) -> Unit,
     val onSave: () -> Unit,
     val measurements: MeasurementActions,
     /** Photograph the odometer instead of typing (app#40). */
@@ -193,16 +189,6 @@ private fun Form(state: LogMaintenanceUiState, today: LocalDate, actions: LogAct
             trailingIcon = { OdometerCameraButton(onClick = actions.onScanOdometer, enabled = !state.locked) },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (state.offerRaise) {
-            val km = parseMileage(state.mileageInput) ?: 0
-            CheckRow(
-                checked = state.raiseMileage,
-                enabled = !state.locked,
-                onChange = actions.onRaise,
-            ) {
-                Text(stringResource(R.string.log_raise_mileage, formatNumber(km)), Modifier.weight(1f))
-            }
-        }
         Text(stringResource(R.string.log_tasks), style = MaterialTheme.typography.titleMedium)
         state.tasks.forEach { task ->
             TaskRow(task, task.id in state.selected, !state.locked) { actions.onToggleTask(task.id) }
