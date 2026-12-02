@@ -1,0 +1,2 @@
+• Wartung erfassen: Ein höherer Kilometerstand wird automatisch ins Fahrzeug übernommen, der Schalter dafür entfällt
+• Eigener Server: benötigt Bike Maintainer ab Version 0.21.7
