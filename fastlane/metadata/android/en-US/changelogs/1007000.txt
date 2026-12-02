@@ -1,0 +1,2 @@
+• Log maintenance: a higher mileage is taken over into the vehicle automatically, the switch for it is gone
+• Own server: requires Bike Maintainer 0.21.7 or later
