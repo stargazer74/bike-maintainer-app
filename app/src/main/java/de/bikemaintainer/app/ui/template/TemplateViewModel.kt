@@ -66,12 +66,12 @@ data class TemplateUiState(
     val showLastDone: Boolean get() = (vehicle?.currentMileage ?: 0) > 0
     val canSearch: Boolean get() = make.trim().length >= MIN_MAKE_LENGTH && !searching
 
-    /** [results] with the hits fitting the vehicle's type and model year first; `null` like [results]. */
+    /** [results] with the hits fitting the vehicle's make, type and model year first; `null` like [results]. */
     val rankedResults: List<RankedTemplateHit>?
         get() {
             val hits = results ?: return null
             val v = vehicle ?: return hits.map { RankedTemplateHit(it, false) }
-            return rankTemplateHits(hits, v.type, v.modelYear)
+            return rankTemplateHits(hits, v.make, v.type, v.modelYear)
         }
     val selectedCount: Int get() = rows.count { it.selected && !it.existing }
     val canApply: Boolean

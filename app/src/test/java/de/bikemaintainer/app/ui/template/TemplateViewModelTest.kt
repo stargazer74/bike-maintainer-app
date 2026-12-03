@@ -108,10 +108,11 @@ class TemplateViewModelTest {
     @Test fun hitsFittingTheVehicleComeFirstAndAreMarked() {
         val scooter = TemplateSummary("forza", VehicleType.SCOOTER, "Honda", "Forza 125", 2015, null, 3, TemplateSourceQuality.MANUFACTURER)
         val old = TemplateSummary("cb650-old", VehicleType.MOTORCYCLE, "Honda", "CB 650", 1979, 1985, 3, TemplateSourceQuality.MANUFACTURER)
-        templates.searchResult = Outcome.Success(listOf(scooter, old, summary("cb650r")))
+        val bmw = TemplateSummary("r1250gs", VehicleType.MOTORCYCLE, "BMW", "R 1250 GS", 2019, null, 3, TemplateSourceQuality.MANUFACTURER)
+        templates.searchResult = Outcome.Success(listOf(scooter, bmw, old, summary("cb650r")))
         val vm = viewModel()
         assertEquals(
-            listOf("cb650r" to true, "forza" to false, "cb650-old" to false),
+            listOf("cb650r" to true, "forza" to false, "r1250gs" to false, "cb650-old" to false),
             vm.state.value.rankedResults!!.map { it.hit.id to it.fits },
         )
     }

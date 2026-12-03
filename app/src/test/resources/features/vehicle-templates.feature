@@ -133,6 +133,19 @@ Feature: Maintenance plans from templates
     And I see the text "Honda CB 650 R"
     And I see the text "passt zu deinem Fahrzeug"
 
+  Scenario: A template of another make is listed but never marked as fitting
+    Given a template for the motorcycle "BMW" "R 1250 GS" with the tasks "Ventilspiel" exists
+    And a motorcycle "Hornet" with 12345 km exists
+    And the vehicle "Hornet" is a "Honda" "CB 650"
+    And I open the app
+    When I open the vehicle "Hornet"
+    And I click "Vorlage übernehmen"
+    And I fill in "Hersteller" with "BMW"
+    And I fill in "Modell" with ""
+    And I click "Suchen"
+    Then I see the text "BMW R 1250 GS"
+    And I do not see the text "passt zu deinem Fahrzeug"
+
   Scenario: Without a matching template nothing is offered
     Given a motorcycle "Hornet" with 12345 km exists
     And the vehicle "Hornet" is a "Yamaha" "MT-07"
