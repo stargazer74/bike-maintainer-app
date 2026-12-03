@@ -1,0 +1,2 @@
+• Template search: the make alone finds all its templates; those fitting your vehicle come first and are marked
+• New section "About the app" in the settings: companion to the web portal, with the app version
