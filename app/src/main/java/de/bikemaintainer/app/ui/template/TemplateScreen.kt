@@ -57,6 +57,7 @@ import de.bikemaintainer.app.ui.common.FormScaffold
 import de.bikemaintainer.app.ui.common.LoadingIndicator
 import de.bikemaintainer.app.ui.common.formatNumber
 import de.bikemaintainer.app.ui.common.rememberWebLinkOpener
+import de.bikemaintainer.app.ui.vehicleform.labelRes
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -125,25 +126,32 @@ private fun ColumnScope.SearchStep(state: TemplateUiState, viewModel: TemplateVi
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) { Text(stringResource(R.string.template_search)) }
     if (state.searching || state.loadingTemplate) LoadingIndicator(Modifier.align(Alignment.CenterHorizontally))
-    val hits = state.results
+    val hits = state.rankedResults
     if (hits != null && !state.searching) {
         when {
             hits.isEmpty() -> Text(stringResource(R.string.template_none), style = MaterialTheme.typography.bodyLarge)
             else -> {
                 Text(stringResource(R.string.template_pick), style = MaterialTheme.typography.titleMedium)
-                hits.forEach { hit -> HitCard(hit, enabled) { viewModel.pick(hit) } }
+                hits.forEach { ranked -> HitCard(ranked.hit, ranked.fits, enabled) { viewModel.pick(ranked.hit) } }
             }
         }
     }
 }
 
 @Composable
-private fun HitCard(hit: TemplateSummary, enabled: Boolean, onPick: () -> Unit) {
+private fun HitCard(hit: TemplateSummary, fits: Boolean, enabled: Boolean, onPick: () -> Unit) {
     OutlinedButton(onClick = onPick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
             Text("${hit.make} ${hit.model}", style = MaterialTheme.typography.titleSmall)
+            if (fits) {
+                Text(
+                    stringResource(R.string.template_fits),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             Text(
-                "${yearsText(hit.yearFrom, hit.yearTo)} · " +
+                "${stringResource(hit.type.labelRes())} · ${yearsText(hit.yearFrom, hit.yearTo)} · " +
                     "${pluralStringResource(R.plurals.template_task_count, hit.taskCount, hit.taskCount)} · " +
                     stringResource(hit.sourceQuality.labelRes()),
                 style = MaterialTheme.typography.bodySmall,

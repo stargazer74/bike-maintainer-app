@@ -14,7 +14,7 @@ import de.bikemaintainer.app.domain.VehicleTemplate
  * [de.bikemaintainer.app.domain.AppError.Network].
  */
 interface TemplateRepository {
-    /** Templates matching the vehicle data (see [de.bikemaintainer.app.domain.templateSearchParams]); a blank model is not sent. */
+    /** Templates matching [params]; a blank model and a missing type or model year are not sent. */
     suspend fun search(params: TemplateSearchParams): Outcome<List<TemplateSummary>>
 
     suspend fun get(id: String): Outcome<VehicleTemplate>
@@ -26,7 +26,7 @@ interface TemplateRepository {
 class ApiTemplateRepository(private val provider: ApiProvider) : TemplateRepository {
     override suspend fun search(params: TemplateSearchParams): Outcome<List<TemplateSummary>> =
         provider.callStored {
-            it.templates.searchVehicleTemplates(params.make, params.type.toApi(), params.model.ifBlank { null }, params.modelYear)
+            it.templates.searchVehicleTemplates(params.make, params.type?.toApi(), params.model.ifBlank { null }, params.modelYear)
         }.map { list -> list.map { it.toDomain() } }
 
     override suspend fun get(id: String): Outcome<VehicleTemplate> =

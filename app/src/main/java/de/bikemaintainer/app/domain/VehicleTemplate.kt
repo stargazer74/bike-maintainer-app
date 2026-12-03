@@ -75,8 +75,14 @@ data class TemplateApplication(val templateId: String, val tasks: List<AppliedTa
 /** [skipped]: tasks the vehicle already had from the template. */
 data class TemplateApplyResult(val created: Int, val skipped: Int)
 
-/** Search parameters for the template search; see [templateSearchParams]. */
-data class TemplateSearchParams(val make: String, val type: VehicleType, val model: String, val modelYear: Int?)
+/**
+ * Search parameters for the template search. The automatic offers fill all of them ([templateSearchParams]); the
+ * manual search sends only make and model, without [type] and [modelYear].
+ */
+data class TemplateSearchParams(val make: String, val type: VehicleType?, val model: String, val modelYear: Int?)
+
+/** A hit of the manual search; [fits]: the template has the vehicle's type and its years contain the model year. */
+data class RankedTemplateHit(val hit: TemplateSummary, val fits: Boolean)
 
 private const val MIN_MAKE_LENGTH = 2
 private const val REPORT_BASE =
@@ -92,6 +98,18 @@ fun templateSearchParams(make: String?, model: String?, type: VehicleType, model
     if (trimmedMake.length < MIN_MAKE_LENGTH || trimmedModel.isEmpty()) return null
     return TemplateSearchParams(trimmedMake, type, trimmedModel, modelYear)
 }
+
+/**
+ * Orders the hits of a manual search for one vehicle: templates that fit its type and model year first (without a
+ * model year only the type counts), the rest after them; within each group the API order is kept.
+ */
+fun rankTemplateHits(hits: List<TemplateSummary>, type: VehicleType, modelYear: Int?): List<RankedTemplateHit> {
+    val ranked = hits.map { RankedTemplateHit(it, it.fits(type, modelYear)) }
+    return ranked.filter { it.fits } + ranked.filterNot { it.fits }
+}
+
+private fun TemplateSummary.fits(vehicleType: VehicleType, modelYear: Int?): Boolean =
+    type == vehicleType && (modelYear == null || (modelYear >= yearFrom && (yearTo == null || modelYear <= yearTo)))
 
 private fun TemplateTask.firstDueAlreadyPassed(vehicle: Vehicle, today: LocalDate): Boolean {
     if (firstDueKm != null && firstDueKm <= vehicle.currentMileage) return true

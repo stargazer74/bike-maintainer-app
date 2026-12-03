@@ -8,6 +8,7 @@ import de.bikemaintainer.app.data.repository.VehicleRepository
 import de.bikemaintainer.app.domain.AccessSource
 import de.bikemaintainer.app.domain.AppError
 import de.bikemaintainer.app.domain.Outcome
+import de.bikemaintainer.app.domain.RankedTemplateHit
 import de.bikemaintainer.app.domain.TemplateApplyResult
 import de.bikemaintainer.app.domain.TemplateSearchParams
 import de.bikemaintainer.app.domain.TemplateSummary
@@ -17,6 +18,7 @@ import de.bikemaintainer.app.domain.VehicleTemplate
 import de.bikemaintainer.app.domain.fillEmpty
 import de.bikemaintainer.app.domain.initialRows
 import de.bikemaintainer.app.domain.isSubscriptionRequired
+import de.bikemaintainer.app.domain.rankTemplateHits
 import de.bikemaintainer.app.domain.toApplyRequest
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +65,14 @@ data class TemplateUiState(
     /** "Last done" can only be given for a vehicle that has been driven. */
     val showLastDone: Boolean get() = (vehicle?.currentMileage ?: 0) > 0
     val canSearch: Boolean get() = make.trim().length >= MIN_MAKE_LENGTH && !searching
+
+    /** [results] with the hits fitting the vehicle's type and model year first; `null` like [results]. */
+    val rankedResults: List<RankedTemplateHit>?
+        get() {
+            val hits = results ?: return null
+            val v = vehicle ?: return hits.map { RankedTemplateHit(it, false) }
+            return rankTemplateHits(hits, v.type, v.modelYear)
+        }
     val selectedCount: Int get() = rows.count { it.selected && !it.existing }
     val canApply: Boolean
         get() = confirmed && !applying && applied == null && selectedCount > 0 &&
@@ -132,14 +142,18 @@ class TemplateViewModel(
 
     fun onModel(value: String) = _state.update { it.copy(model = value) }
 
-    /** Type and model year are those of the vehicle; only make and model can be changed. */
+    /**
+     * Searches only with what is in the form (make, and the model if not blank): type and model year of the vehicle
+     * are not filters here, so a make lists all its templates (the catalog's year ranges can be wrong); fitting hits
+     * are sorted to the top instead ([TemplateUiState.rankedResults]).
+     */
     fun search() {
         val s = _state.value
-        val vehicle = s.vehicle ?: return
+        if (s.vehicle == null) return
         if (!s.canSearch || s.loadingTemplate) return
         _state.update { it.copy(searching = true, problem = null) }
         viewModelScope.launch {
-            val params = TemplateSearchParams(s.make.trim(), vehicle.type, s.model.trim(), vehicle.modelYear)
+            val params = TemplateSearchParams(s.make.trim(), null, s.model.trim(), null)
             when (val result = templates.search(params)) {
                 // Always list the hits, even a single one: the user sees what was searched for and can
                 // still adjust the search before opening a template.

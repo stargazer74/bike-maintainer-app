@@ -75,6 +75,16 @@ class TemplateRepositoryTest {
     }
 
     @Test
+    fun searchWithoutTypeOmitsIt() {
+        val repo = setUp { json("[]") }
+        runBlocking { repo.search(TemplateSearchParams("Simson", null, "", null)) }
+        val url = env!!.requests.single().url
+        assertEquals("Simson", url.queryParameter("make"))
+        assertNull(url.queryParameter("type"))
+        assertNull(url.queryParameter("year"))
+    }
+
+    @Test
     fun searchWithBlankModelOmitsIt() {
         val repo = setUp { json("[]") }
         runBlocking { repo.search(TemplateSearchParams("Honda", VehicleType.CAR, "", 2020)) }
