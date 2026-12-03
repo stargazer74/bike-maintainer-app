@@ -81,7 +81,7 @@ data class TemplateApplyResult(val created: Int, val skipped: Int)
  */
 data class TemplateSearchParams(val make: String, val type: VehicleType?, val model: String, val modelYear: Int?)
 
-/** A hit of the manual search; [fits]: the template has the vehicle's type and its years contain the model year. */
+/** A hit of the manual search; [fits]: same make and type as the vehicle, its years contain the model year. */
 data class RankedTemplateHit(val hit: TemplateSummary, val fits: Boolean)
 
 private const val MIN_MAKE_LENGTH = 2
@@ -100,16 +100,32 @@ fun templateSearchParams(make: String?, model: String?, type: VehicleType, model
 }
 
 /**
- * Orders the hits of a manual search for one vehicle: templates that fit its type and model year first (without a
- * model year only the type counts), the rest after them; within each group the API order is kept.
+ * Orders the hits of a manual search for one vehicle: templates that fit its make, type and model year first (without
+ * a model year make and type count; without a make nothing fits), the rest after them; within each group the API
+ * order is kept.
  */
-fun rankTemplateHits(hits: List<TemplateSummary>, type: VehicleType, modelYear: Int?): List<RankedTemplateHit> {
-    val ranked = hits.map { RankedTemplateHit(it, it.fits(type, modelYear)) }
+fun rankTemplateHits(
+    hits: List<TemplateSummary>,
+    make: String?,
+    type: VehicleType,
+    modelYear: Int?,
+): List<RankedTemplateHit> {
+    val ranked = hits.map { RankedTemplateHit(it, it.fits(normalizeTemplateName(make), type, modelYear)) }
     return ranked.filter { it.fits } + ranked.filterNot { it.fits }
 }
 
-private fun TemplateSummary.fits(vehicleType: VehicleType, modelYear: Int?): Boolean =
-    type == vehicleType && (modelYear == null || (modelYear >= yearFrom && (yearTo == null || modelYear <= yearTo)))
+/**
+ * Spelling-tolerant form of a make, as the backend compares it: lower case without whitespace, hyphens, underscores
+ * and dots, so "Moto-Guzzi" equals "moto guzzi".
+ */
+fun normalizeTemplateName(value: String?): String =
+    value.orEmpty().lowercase(java.util.Locale.ROOT).filterNot { it.isWhitespace() || it in "-_." }
+
+private fun TemplateSummary.fits(vehicleMake: String, vehicleType: VehicleType, modelYear: Int?): Boolean =
+    vehicleMake.isNotEmpty() &&
+        normalizeTemplateName(make) == vehicleMake &&
+        type == vehicleType &&
+        (modelYear == null || (modelYear >= yearFrom && (yearTo == null || modelYear <= yearTo)))
 
 private fun TemplateTask.firstDueAlreadyPassed(vehicle: Vehicle, today: LocalDate): Boolean {
     if (firstDueKm != null && firstDueKm <= vehicle.currentMileage) return true
