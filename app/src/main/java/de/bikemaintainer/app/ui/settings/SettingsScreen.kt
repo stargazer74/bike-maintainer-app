@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import de.bikemaintainer.app.BuildConfig
 import de.bikemaintainer.app.R
 import de.bikemaintainer.app.domain.ServerMode
 import de.bikemaintainer.app.ui.common.LoadingIndicator
@@ -209,6 +210,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit, onNavigate:
                 ) { Text(stringResource(R.string.settings_delete_account)) }
             }
             if (state.busy) LoadingIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+
+            // Not tied to the website address, so it shows in household mode too.
+            Section(R.string.settings_about)
+            Text(
+                stringResource(R.string.companion_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(R.string.settings_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
+                style = MaterialTheme.typography.bodyMedium,
+            )
 
             state.websiteUrl?.let { site ->
                 Section(R.string.settings_legal)

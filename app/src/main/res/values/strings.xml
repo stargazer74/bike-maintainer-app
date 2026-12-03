@@ -89,6 +89,8 @@
     <string name="delete_account_error_last_admin">The last active admin account cannot be deleted. Make another account an admin first.</string>
     <string name="delete_account_error_unknown">The account could not be deleted. Please try again later.</string>
     <string name="settings_legal">Legal</string>
+    <string name="settings_about">About the app</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
     <string name="legal_imprint">Legal notice</string>
     <string name="legal_privacy">Privacy</string>
     <string name="legal_website">Website</string>
@@ -127,7 +129,7 @@
     <string name="log_tasks">Tasks performed</string>
     <string name="log_notes">Note (optional)</string>
     <string name="log_notes_counter">%1$d / 1000</string>
-    <string name="log_costs_hint">Add materials and costs in the web app.</string>
+    <string name="log_costs_hint">Add materials and costs in the web portal.</string>
     <string name="error_no_task_selected">Please select at least one task.</string>
     <string name="ok">OK</string>
     <string name="log_saved">Maintenance logged.</string>
@@ -181,7 +183,7 @@
     <string name="measure_shim_no_shim_in_range">No shim size within range – closest value</string>
     <string name="measure_shim_outside_sizes">Outside the available shim sizes</string>
     <string name="measure_shim_apply">Apply</string>
-    <string name="measure_shim_needs_specification">For a shim suggestion, enter the intake/exhaust target ranges and the shim step in the web app.</string>
+    <string name="measure_shim_needs_specification">For a shim suggestion, enter the intake/exhaust target ranges and the shim step in the web portal.</string>
     <string name="measure_shim_offline">No shim suggestion without a connection – your input is kept.</string>
     <string name="measure_shim_failed">The shim suggestion is not available right now – your input is kept.</string>
     <string name="measure_brakes_pad_front">Pad front</string>
@@ -219,8 +221,8 @@
     <string name="vehicle_measurements_title">Last measurements</string>
     <string name="vehicle_measurements_empty">No measurements recorded yet. Add them when you log maintenance.</string>
     <string name="vehicle_specification_title">Target values</string>
-    <string name="vehicle_specification_empty">No target values yet – enter them in the web app under “Target values”.</string>
-    <string name="vehicle_specification_hint">Target values are maintained in the web app.</string>
+    <string name="vehicle_specification_empty">No target values yet – enter them in the web portal under “Target values”.</string>
+    <string name="vehicle_specification_hint">Target values are maintained in the web portal.</string>
     <string name="spec_cylinders">Cylinders</string>
     <string name="spec_valves_per_cylinder">Valves per cylinder</string>
     <string name="spec_adjustment">Adjustment</string>
@@ -288,6 +290,7 @@
     <string name="odo_error_no_line">No total mileage was found on the photo. Choose the area yourself or take a new photo.</string>
     <string name="camera_torch_on">Switch the light on</string>
     <string name="camera_torch_off">Switch the light off</string>
+    <string name="companion_hint">Bike Maintainer is the companion app to the web portal. You set up vehicles and maintenance plans in the web portal – on bike-maintainer.de or on your own server. The app is for on the go: log mileage and completed maintenance, photograph a worksheet or the speedometer. It does not work without a Bike Maintainer server.</string>
     <string name="welcome_title">How do you use Bike Maintainer?</string>
     <string name="welcome_online">Online account</string>
     <string name="welcome_online_text">Your data is stored on bike-maintainer.de. Log in or create an account.</string>
@@ -401,7 +404,7 @@
     <string name="pending_maintenance">Maintenance on %1$s at %2$s</string>
     <string name="pending_waiting">Will be sent as soon as there is a connection.</string>
     <!-- %1$s: date -->
-    <string name="pending_duplicate">The web app already has a maintenance with these tasks on %1$s. Send this one anyway?</string>
+    <string name="pending_duplicate">The web portal already has a maintenance with these tasks on %1$s. Send this one anyway?</string>
     <string name="pending_send_anyway">Send anyway</string>
     <string name="pending_discard">Discard</string>
     <string name="pending_edit">Edit</string>

@@ -89,6 +89,8 @@
     <string name="delete_account_error_last_admin">Das letzte aktive Admin-Konto kann nicht gelöscht werden. Mach zuerst ein anderes Konto zum Admin.</string>
     <string name="delete_account_error_unknown">Das Konto konnte nicht gelöscht werden. Bitte versuche es später erneut.</string>
     <string name="settings_legal">Rechtliches</string>
+    <string name="settings_about">Über die App</string>
+    <string name="settings_version">Version %1$s (%2$d)</string>
     <string name="legal_imprint">Impressum</string>
     <string name="legal_privacy">Datenschutz</string>
     <string name="legal_website">Website</string>
@@ -127,7 +129,7 @@
     <string name="log_tasks">Durchgeführte Aufgaben</string>
     <string name="log_notes">Notiz (optional)</string>
     <string name="log_notes_counter">%1$d / 1000</string>
-    <string name="log_costs_hint">Material und Kosten in der Web-App ergänzen.</string>
+    <string name="log_costs_hint">Material und Kosten im Webportal ergänzen.</string>
     <string name="error_no_task_selected">Bitte mindestens eine Aufgabe auswählen.</string>
     <string name="ok">OK</string>
     <string name="log_saved">Wartung gespeichert.</string>
@@ -181,7 +183,7 @@
     <string name="measure_shim_no_shim_in_range">Kein Rasterwert im Sollbereich – nächstliegender Wert</string>
     <string name="measure_shim_outside_sizes">Außerhalb der erhältlichen Shim-Größen</string>
     <string name="measure_shim_apply">Übernehmen</string>
-    <string name="measure_shim_needs_specification">Für einen Shim-Vorschlag Sollbereich Einlass/Auslass und Shim-Schrittweite in der Web-App eintragen.</string>
+    <string name="measure_shim_needs_specification">Für einen Shim-Vorschlag Sollbereich Einlass/Auslass und Shim-Schrittweite im Webportal eintragen.</string>
     <string name="measure_shim_offline">Ohne Verbindung kein Shim-Vorschlag – deine Eingaben bleiben erhalten.</string>
     <string name="measure_shim_failed">Der Shim-Vorschlag ist gerade nicht verfügbar – deine Eingaben bleiben erhalten.</string>
     <string name="measure_brakes_pad_front">Belag vorne</string>
@@ -219,8 +221,8 @@
     <string name="vehicle_measurements_title">Letzte Messwerte</string>
     <string name="vehicle_measurements_empty">Noch keine Messwerte erfasst. Du trägst sie beim Erfassen einer Wartung ein.</string>
     <string name="vehicle_specification_title">Sollwerte</string>
-    <string name="vehicle_specification_empty">Noch keine Sollwerte – trage sie in der Web-App unter „Sollwerte“ ein.</string>
-    <string name="vehicle_specification_hint">Sollwerte werden in der Web-App gepflegt.</string>
+    <string name="vehicle_specification_empty">Noch keine Sollwerte – trage sie im Webportal unter „Sollwerte“ ein.</string>
+    <string name="vehicle_specification_hint">Sollwerte werden im Webportal gepflegt.</string>
     <string name="spec_cylinders">Zylinder</string>
     <string name="spec_valves_per_cylinder">Ventile pro Zylinder</string>
     <string name="spec_adjustment">Einstellart</string>
@@ -288,6 +290,7 @@
     <string name="odo_error_no_line">Auf dem Foto wurde kein Gesamtkilometerstand gefunden. Wähle den Ausschnitt selbst oder fotografiere neu.</string>
     <string name="camera_torch_on">Licht einschalten</string>
     <string name="camera_torch_off">Licht ausschalten</string>
+    <string name="companion_hint">Bike Maintainer ist die Begleit-App zum Webportal. Fahrzeuge und Wartungspläne legst du im Webportal an – auf bike-maintainer.de oder auf deinem eigenen Server. Die App ist für unterwegs: Kilometerstand und erledigte Wartung eintragen, Arbeitsblatt oder Tacho fotografieren. Ohne Bike-Maintainer-Server funktioniert sie nicht.</string>
     <string name="welcome_title">Wie nutzt du Bike Maintainer?</string>
     <string name="welcome_online">Online-Konto</string>
     <string name="welcome_online_text">Deine Daten liegen auf bike-maintainer.de. Melde dich an oder erstelle ein Konto.</string>

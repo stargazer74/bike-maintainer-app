@@ -79,7 +79,7 @@ class LogMaintenanceScreenTest {
         compose.onNode(hasText("Kette")).assertIsOn()
         compose.onNode(hasText("Kette")).performScrollTo().performClick()
         compose.onNode(hasSetTextAction() and hasText("Notiz (optional)")).performScrollTo().performTextInput("Neues Öl")
-        compose.onNodeWithText("Material und Kosten in der Web-App ergänzen.").performScrollTo().assertExists()
+        compose.onNodeWithText("Material und Kosten im Webportal ergänzen.").performScrollTo().assertExists()
         compose.onNodeWithText("Speichern").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals(1, maintenance.logCalls.size)
