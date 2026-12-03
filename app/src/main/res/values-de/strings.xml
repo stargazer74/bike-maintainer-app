@@ -441,12 +441,13 @@
     <string name="template_title">Wartungsplan aus Vorlage</string>
     <string name="template_open">Vorlage übernehmen</string>
     <string name="template_online_only">Nur mit Verbindung möglich</string>
-    <string name="template_search_intro">Suche eine Vorlage für dein Fahrzeug.</string>
+    <string name="template_search_intro">Suche eine Vorlage nach Hersteller und, wenn du willst, Modell.</string>
     <string name="template_make">Hersteller</string>
     <string name="template_model">Modell</string>
     <string name="template_search">Suchen</string>
     <string name="template_none">Keine Vorlage gefunden</string>
     <string name="template_pick">Vorlage wählen</string>
+    <string name="template_fits">passt zu deinem Fahrzeug</string>
     <string name="template_years">%1$d–%2$d</string>
     <string name="template_years_open">ab %1$d</string>
     <plurals name="template_task_count">

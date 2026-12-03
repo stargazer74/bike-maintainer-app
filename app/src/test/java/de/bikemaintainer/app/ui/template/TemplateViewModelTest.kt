@@ -69,11 +69,11 @@ class TemplateViewModelTest {
         templates.templates["honda-cb650r"] = template("honda-cb650r", *tasks)
     }
 
-    @Test fun searchesWithTheVehicleDataAndListsASingleHitUntilItIsPicked() {
+    @Test fun searchesOnlyWithMakeAndModelAndListsASingleHitUntilItIsPicked() {
         oneHit(task("oil"), task("chain"))
         val vm = viewModel()
         assertEquals(
-            listOf(TemplateSearchParams("Honda", VehicleType.MOTORCYCLE, "CB 650 R", 2020)),
+            listOf(TemplateSearchParams("Honda", null, "CB 650 R", null)),
             templates.searchCalls,
         )
         assertEquals(1, vm.state.value.results!!.size)
@@ -102,7 +102,18 @@ class TemplateViewModelTest {
         vm.onMake("Yamaha")
         vm.onModel("")
         vm.search()
-        assertEquals(TemplateSearchParams("Yamaha", VehicleType.MOTORCYCLE, "", 2020), templates.searchCalls.last())
+        assertEquals(TemplateSearchParams("Yamaha", null, "", null), templates.searchCalls.last())
+    }
+
+    @Test fun hitsFittingTheVehicleComeFirstAndAreMarked() {
+        val scooter = TemplateSummary("forza", VehicleType.SCOOTER, "Honda", "Forza 125", 2015, null, 3, TemplateSourceQuality.MANUFACTURER)
+        val old = TemplateSummary("cb650-old", VehicleType.MOTORCYCLE, "Honda", "CB 650", 1979, 1985, 3, TemplateSourceQuality.MANUFACTURER)
+        templates.searchResult = Outcome.Success(listOf(scooter, old, summary("cb650r")))
+        val vm = viewModel()
+        assertEquals(
+            listOf("cb650r" to true, "forza" to false, "cb650-old" to false),
+            vm.state.value.rankedResults!!.map { it.hit.id to it.fits },
+        )
     }
 
     @Test fun aVehicleWithoutMakeDoesNotSearchUntilAskedTo() {

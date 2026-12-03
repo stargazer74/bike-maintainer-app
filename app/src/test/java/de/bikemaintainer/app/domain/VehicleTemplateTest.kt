@@ -188,4 +188,31 @@ class VehicleTemplateTest {
             templateSearchParams(" BMW ", " R 1250 ", VehicleType.MOTORCYCLE, 2021),
         )
     }
+
+    private fun hit(id: String, type: VehicleType, from: Int, to: Int?) =
+        TemplateSummary(id, type, "Simson", id, from, to, 1, TemplateSourceQuality.MANUFACTURER)
+
+    @Test fun rankTemplateHitsPutsFittingHitsFirstAndKeepsTheOrderWithinEachGroup() {
+        val s51 = hit("s51", VehicleType.MOTORCYCLE, 1980, 1990)
+        val kr51 = hit("kr51", VehicleType.SCOOTER, 1964, 1977)
+        val kr512 = hit("kr51-2", VehicleType.SCOOTER, 1980, 1986)
+        val open = hit("open", VehicleType.SCOOTER, 2000, null)
+        assertEquals(
+            listOf("kr51-2" to true, "s51" to false, "kr51" to false, "open" to false),
+            rankTemplateHits(listOf(s51, kr51, kr512, open), VehicleType.SCOOTER, 1982).map { it.hit.id to it.fits },
+        )
+    }
+
+    @Test fun rankTemplateHitsTreatsAnOpenRangeAsStillBuilt() {
+        assertTrue(rankTemplateHits(listOf(hit("open", VehicleType.SCOOTER, 2000, null)), VehicleType.SCOOTER, 2024).single().fits)
+    }
+
+    @Test fun rankTemplateHitsComparesOnlyTheTypeWithoutModelYear() {
+        val ranked = rankTemplateHits(
+            listOf(hit("s51", VehicleType.MOTORCYCLE, 1980, 1990), hit("kr51", VehicleType.SCOOTER, 1964, 1977)),
+            VehicleType.SCOOTER,
+            null,
+        )
+        assertEquals(listOf("kr51" to true, "s51" to false), ranked.map { it.hit.id to it.fits })
+    }
 }

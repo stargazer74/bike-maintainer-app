@@ -120,6 +120,19 @@ Feature: Maintenance plans from templates
     Then I see the text "Luftfilter"
     And I do not see the text "Ölwechsel"
 
+  Scenario: The search shows every template of a make, those fitting the vehicle first
+    Given a template for the scooter "Honda" "Forza 125" with the tasks "Variomatik" exists
+    And a motorcycle "Hornet" with 12345 km exists
+    And the vehicle "Hornet" is a "Honda" "CB 650"
+    And I open the app
+    When I open the vehicle "Hornet"
+    And I click "Vorlage übernehmen"
+    And I fill in "Modell" with ""
+    And I click "Suchen"
+    Then I see the text "Honda Forza 125"
+    And I see the text "Honda CB 650 R"
+    And I see the text "passt zu deinem Fahrzeug"
+
   Scenario: Without a matching template nothing is offered
     Given a motorcycle "Hornet" with 12345 km exists
     And the vehicle "Hornet" is a "Yamaha" "MT-07"

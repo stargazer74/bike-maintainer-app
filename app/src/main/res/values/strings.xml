@@ -441,12 +441,13 @@
     <string name="template_title">Maintenance plan from template</string>
     <string name="template_open">Apply template</string>
     <string name="template_online_only">Only possible with a connection</string>
-    <string name="template_search_intro">Search for a template for your vehicle.</string>
+    <string name="template_search_intro">Search for a template by make and, if you like, model.</string>
     <string name="template_make">Make</string>
     <string name="template_model">Model</string>
     <string name="template_search">Search</string>
     <string name="template_none">No template found</string>
     <string name="template_pick">Choose a template</string>
+    <string name="template_fits">fits your vehicle</string>
     <string name="template_years">%1$d–%2$d</string>
     <string name="template_years_open">from %1$d</string>
     <plurals name="template_task_count">

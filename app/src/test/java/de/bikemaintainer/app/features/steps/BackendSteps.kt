@@ -231,6 +231,7 @@ class BackendSteps {
             "motorcycle" -> VehicleType.MOTORCYCLE
             "car" -> VehicleType.CAR
             "bicycle" -> VehicleType.BICYCLE
+            "scooter" -> VehicleType.SCOOTER
             else -> error("Unknown vehicle type \"$type\"")
         }
 
