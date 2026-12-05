@@ -75,6 +75,11 @@ app versions do with it and handle unknown values on purpose (see `OlderServerMi
   subscription or purchase hints (Play policy); those stay in the web app.
 - No iOS app for now.
 
+## Emulator
+
+When you start an Android emulator (e.g. to try a change or take screenshots), **never run it headless**
+(no `-no-window`): always start it with its window, so the user can watch what happens.
+
 ## Tests
 
 - **Unit tests** (JUnit 4, Robolectric, coroutines-test with `MainDispatcherRule`): network behaviour against
