@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
                             container.pendingRepository,
                             container.odometerScanner,
                             container.templateRepository,
+                            container.customSpecificationRepository,
                         )
                     }
                     val errorId by container.errorIds.errorId.collectAsState()

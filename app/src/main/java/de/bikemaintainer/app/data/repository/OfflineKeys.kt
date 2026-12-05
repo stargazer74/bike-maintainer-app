@@ -14,8 +14,10 @@ internal object OfflineKeys {
 
     fun latest(vehicleId: Long) = "latest-$vehicleId"
 
+    fun customSpecifications(vehicleId: Long) = "custom-specifications-$vehicleId"
+
     /** The vehicle a per-vehicle key belongs to, null for other keys. */
     fun vehicleIdOf(key: String): Long? = PER_VEHICLE.matchEntire(key)?.groupValues?.get(1)?.toLongOrNull()
 
-    private val PER_VEHICLE = Regex("(?:vehicle|tasks|templates|specification|latest)-(\\d+)")
+    private val PER_VEHICLE = Regex("(?:vehicle|tasks|templates|specification|latest|custom-specifications)-(\\d+)")
 }

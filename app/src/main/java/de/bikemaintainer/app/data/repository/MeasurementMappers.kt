@@ -4,6 +4,10 @@ import de.bikemaintainer.app.api.models.BrakeMeasurementRequest
 import de.bikemaintainer.app.api.models.BrakeMeasurementResponse
 import de.bikemaintainer.app.api.models.ChainMeasurementRequest
 import de.bikemaintainer.app.api.models.ChainMeasurementResponse
+import de.bikemaintainer.app.api.models.CustomMeasurementRequest
+import de.bikemaintainer.app.api.models.CustomMeasurementResponse
+import de.bikemaintainer.app.api.models.CustomSpecificationRequest
+import de.bikemaintainer.app.api.models.CustomSpecificationResponse
 import de.bikemaintainer.app.api.models.LatestMeasurementsResponse
 import de.bikemaintainer.app.api.models.MaintenanceMeasurementsRequest
 import de.bikemaintainer.app.api.models.MaintenanceMeasurementsResponse
@@ -17,6 +21,9 @@ import de.bikemaintainer.app.api.models.ValveMeasurementResponse
 import de.bikemaintainer.app.api.models.VehicleSpecifications
 import de.bikemaintainer.app.domain.BrakeMeasurement
 import de.bikemaintainer.app.domain.ChainMeasurement
+import de.bikemaintainer.app.domain.CustomMeasurement
+import de.bikemaintainer.app.domain.CustomSpecification
+import de.bikemaintainer.app.domain.CustomSpecificationInput
 import de.bikemaintainer.app.domain.LatestMeasurements
 import de.bikemaintainer.app.domain.Measured
 import de.bikemaintainer.app.domain.MeasurementSource
@@ -34,11 +41,27 @@ import de.bikemaintainer.app.domain.ValveMeasurement
 import de.bikemaintainer.app.api.models.MeasurementSource as ApiMeasurementSource
 import de.bikemaintainer.app.api.models.MeasurementStatus as ApiMeasurementStatus
 import de.bikemaintainer.app.api.models.ValveKind as ApiValveKind
-import de.bikemaintainer.app.api.models.WorksheetTemplate as ApiWorksheetTemplate
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 // The domain enums use the same constant names as the API.
 
-internal fun ApiWorksheetTemplate.toDomain() = MeasurementTemplate.valueOf(name)
+/**
+ * The templates of a `worksheets` answer the app records with fixed fields, in the server's order. `CUSTOM` (own
+ * target values, loaded separately) and templates of a newer server the app does not know are skipped.
+ */
+internal fun JsonArray.templateNames(): List<MeasurementTemplate> = mapNotNull { element ->
+    val name = ((element as? JsonObject)?.get("template") as? JsonPrimitive)?.takeIf { it.isString }?.content
+    MeasurementTemplate.entries.firstOrNull { it.name == name }
+}
+
+internal fun CustomSpecificationResponse.toDomain() = CustomSpecification(id, name, unit, min, max, taskId, archived)
+
+internal fun CustomSpecificationInput.toRequest() = CustomSpecificationRequest(name, unit, min, max, taskId)
+
+private fun CustomMeasurementResponse.toDomain() =
+    CustomMeasurement(customSpecificationId, value, name, unit, min, max, archived, status.toDomain())
 
 internal fun ApiMeasurementStatus.toDomain() = MeasurementStatus.valueOf(name)
 
@@ -109,6 +132,7 @@ internal fun MaintenanceMeasurementsResponse.toDomain() = Measurements(
     brakes = brakes?.toDomain(),
     chain = chain?.toDomain(),
     tires = tires?.toDomain(),
+    custom = customMeasurements.orEmpty().map { it.toDomain() },
 )
 
 private fun ApiMeasurementSource.toDomain() = MeasurementSource(logId, performedAt, mileageAtPerformed)
@@ -121,12 +145,18 @@ internal fun LatestMeasurementsResponse.toDomain() = LatestMeasurements(
         sources.chain?.let { put(MeasurementTemplate.CHAIN, it.toDomain()) }
         sources.tires?.let { put(MeasurementTemplate.TIRES, it.toDomain()) }
     },
+    customSources = sources.customMeasurements.orEmpty().associate {
+        it.customSpecificationId to MeasurementSource(it.logId, it.performedAt, it.mileageAtPerformed)
+    },
 )
 
 /** Blank texts are left out (the spec requires at least one character). */
 private fun String?.textOrNull(): String? = this?.trim()?.takeIf { it.isNotEmpty() }
 
-/** The request lists every measured template; the statuses are the backend's and are not sent. */
+/**
+ * The request lists every measured template; the statuses are the backend's and are not sent. Own target values are
+ * always sent as a list, also an empty one: when a log is edited, values removed in the app are removed on the server.
+ */
 internal fun Measurements.toRequest() = MaintenanceMeasurementsRequest(
     valveClearance = valves?.let { list ->
         ValveClearanceMeasurementRequest(
@@ -167,6 +197,7 @@ internal fun Measurements.toRequest() = MaintenanceMeasurementsRequest(
             conditionRear = it.conditionRear.textOrNull(),
         )
     },
+    customMeasurements = custom.map { CustomMeasurementRequest(it.specificationId, it.value) },
 )
 
 /** Back from a request kept in the queue, to edit it (app#70); statuses are unknown until the backend checks again. */
@@ -208,6 +239,7 @@ internal fun MaintenanceMeasurementsRequest.toDomain() = Measurements(
             conditionRear = it.conditionRear,
         )
     },
+    custom = customMeasurements.orEmpty().map { CustomMeasurement(it.customSpecificationId, it.`value`) },
 )
 
 internal fun ShimInput.toApi() = ShimCalculationInput(kind.toApi(), measured, shimOld)

@@ -32,4 +32,12 @@ class DecimalInputTest {
         assertEquals("trailing zeros do not count", BigDecimal("0.1500"), valid("0,1500"))
         assertNull(parseDecimal("abc", max).valueOrNull())
     }
+
+    @Test fun signedAcceptsMinusSignsOnlyWhenAllowed() {
+        assertEquals(BigDecimal("-25"), (parseDecimal("-25", max = BigDecimal("99"), signed = true) as DecimalInput.Valid).value)
+        assertEquals(BigDecimal("-0.5"), (parseDecimal("\u2212 0,5", max = BigDecimal("99"), signed = true) as DecimalInput.Valid).value)
+        assertEquals(DecimalInput.Invalid(DecimalError.FORMAT), parseDecimal("-25", max = BigDecimal("99")))
+        assertEquals(DecimalInput.Invalid(DecimalError.RANGE), parseDecimal("-100", max = BigDecimal("99"), signed = true))
+        assertEquals(DecimalInput.Invalid(DecimalError.FORMAT), parseDecimal("--1", max = BigDecimal("99"), signed = true))
+    }
 }

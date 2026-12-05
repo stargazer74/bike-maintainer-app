@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.bikemaintainer.app.R
+import de.bikemaintainer.app.domain.CustomSpecification
 import de.bikemaintainer.app.domain.LatestMeasurements
 import de.bikemaintainer.app.domain.Measured
 import de.bikemaintainer.app.domain.MeasurementContext
@@ -29,6 +30,7 @@ import de.bikemaintainer.app.ui.common.color
 import de.bikemaintainer.app.ui.common.formatNumber
 import de.bikemaintainer.app.ui.common.nameRes
 import de.bikemaintainer.app.ui.common.shown
+import de.bikemaintainer.app.ui.common.targetText
 import de.bikemaintainer.app.ui.common.valveLabel
 import java.math.BigDecimal
 import java.time.format.DateTimeFormatter
@@ -150,7 +152,8 @@ fun LatestMeasurementsCard(context: MeasurementContext) {
         val shown = context.templates.mapNotNull { template ->
             latestLines(template, context.latest).takeIf { it.isNotEmpty() }?.let { template to it }
         }
-        if (shown.isEmpty()) {
+        val custom = context.latest.measurements.custom
+        if (shown.isEmpty() && custom.isEmpty()) {
             Text(
                 stringResource(R.string.vehicle_measurements_empty),
                 style = MaterialTheme.typography.bodyMedium,
@@ -175,6 +178,27 @@ fun LatestMeasurementsCard(context: MeasurementContext) {
                 )
             }
             lines.forEach { LineRow(it) }
+        }
+        if (custom.isNotEmpty()) {
+            Text(
+                stringResource(R.string.measure_custom_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            custom.forEach { value ->
+                LineRow(Line(value.name, stringResource(R.string.measure_custom_value, value.value.shown(), value.unit), value.status))
+                context.latest.customSources[value.specificationId]?.let { source ->
+                    Text(
+                        stringResource(
+                            R.string.measure_last,
+                            DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(source.performedAt),
+                            formatNumber(source.mileage),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -223,9 +247,17 @@ private fun specLines(spec: Specification): List<Line> {
     )
 }
 
-/** "Sollwerte", read-only: they are maintained in the web app, which the hint says. */
+/** An own target value as "Soll 0,6–0,7 mm". */
 @Composable
-fun SpecificationCard(spec: Specification) {
+private fun customTargetText(spec: CustomSpecification): String =
+    stringResource(R.string.measure_custom_value, targetText(spec.min, spec.max).orEmpty(), spec.unit)
+
+/**
+ * "Sollwerte": the ones of the workshop manual read-only (maintained in the web app, which the hint says), then the
+ * active own target values (managed on their own page, see the vehicle actions).
+ */
+@Composable
+fun SpecificationCard(spec: Specification, custom: List<CustomSpecification> = emptyList()) {
     Card(stringResource(R.string.vehicle_specification_title)) {
         val lines = specLines(spec)
         val hint = if (lines.isEmpty()) R.string.vehicle_specification_empty else R.string.vehicle_specification_hint
@@ -236,5 +268,13 @@ fun SpecificationCard(spec: Specification) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
         )
+        if (custom.isNotEmpty()) {
+            Text(
+                stringResource(R.string.measure_custom_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            custom.forEach { LineRow(Line(it.name, customTargetText(it))) }
+        }
     }
 }

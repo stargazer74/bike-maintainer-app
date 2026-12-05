@@ -106,6 +106,7 @@ fun VehicleScreen(
     onOdometerResultShown: () -> Unit = {},
     /** Opens the template screen (online only). */
     onApplyTemplate: () -> Unit = {},
+    onManageCustom: () -> Unit = {},
     /** Set by the template screen: `created/skipped` of the template that was just applied. */
     templateResult: StateFlow<String?> = MutableStateFlow(null),
     onTemplateResultShown: () -> Unit = {},
@@ -190,6 +191,7 @@ fun VehicleScreen(
             onEditVehicle = onEditVehicle,
             onAddTask = onAddTask,
             onApplyTemplate = onApplyTemplate,
+            onManageCustom = onManageCustom,
             onEditTask = onEditTask,
             onSendPendingAnyway = viewModel::sendPendingAnyway,
             onDiscardPending = viewModel::discardPending,
@@ -213,6 +215,8 @@ data class VehicleActions(
     /** The maintenance plan from a template; only online. */
     val onApplyTemplate: () -> Unit = {},
     val onEditTask: (Long) -> Unit = {},
+    /** Own target values of the vehicle (Epic backend#192); only online. */
+    val onManageCustom: () -> Unit = {},
     val onSendPendingAnyway: (String) -> Unit = {},
     val onDiscardPending: (String) -> Unit = {},
     /** A maintenance opens the form, a mileage the mileage dialog (app#70). */
@@ -311,9 +315,11 @@ fun VehicleContent(
                         }
                         val editTask = if (state.canRecord) actions.onEditTask else null
                         items(state.tasks, key = { it.id }) { TaskCard(it, editTask) }
-                        state.measurements?.takeIf { it.templates.isNotEmpty() }?.let { context ->
+                        state.measurements?.takeIf { it.templates.isNotEmpty() || it.customSpecifications.isNotEmpty() }?.let { context ->
                             item(key = "measurements") { LatestMeasurementsCard(context) }
-                            item(key = "specification") { SpecificationCard(context.specification) }
+                            item(key = "specification") {
+                                SpecificationCard(context.specification, context.activeCustom)
+                            }
                         }
                         if (state.inactiveTasks.isNotEmpty()) {
                             item(key = "inactive") {
@@ -450,6 +456,12 @@ private fun VehicleManagement(state: VehicleUiState, actions: VehicleActions) {
         state.deleteError?.let { ErrorText(stringResource(R.string.vehicle_delete_failed)) }
         OutlinedButton(onClick = actions.onEditVehicle, enabled = !state.deleting, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(if (state.access.canWrite) R.string.vehicle_edit else R.string.vehicle_show))
+        }
+        // Own target values are changed on the server at once: only with write access and a connection.
+        if (state.canRecord && state.asOf == null) {
+            OutlinedButton(onClick = actions.onManageCustom, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.custom_spec_manage))
+            }
         }
     }
 }

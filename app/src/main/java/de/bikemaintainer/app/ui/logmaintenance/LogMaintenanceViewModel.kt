@@ -302,6 +302,18 @@ class LogMaintenanceViewModel(
 
     fun onTires(tires: TireDraft) = editMeasurements { it.copy(tires = it.tires?.let { tires }) }
 
+    /** Value of an own target value; typing into a suggested row makes it part of the log. */
+    fun onCustom(specificationId: Long, value: String) = editMeasurements { it.withCustom(specificationId, value) }
+
+    /** Adds an active own target value that is not suggested by a ticked task. */
+    fun addCustom(specificationId: Long) {
+        val context = _state.value.measurementContext ?: return
+        if (context.activeCustom.none { it.id == specificationId }) return
+        editMeasurements { it.withCustom(specificationId, it.customValue(specificationId)) }
+    }
+
+    fun removeCustom(specificationId: Long) = editMeasurements { it.withoutCustom(specificationId) }
+
     /** A measurement edit; a change of a measured value or an old shim asks for new shim suggestions. */
     private fun editMeasurements(change: (MeasurementDrafts) -> MeasurementDrafts) {
         val before = _state.value.measurements.valves?.shimInputs()

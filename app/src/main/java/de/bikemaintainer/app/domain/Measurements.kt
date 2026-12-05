@@ -3,7 +3,10 @@ package de.bikemaintainer.app.domain
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** Worksheet templates; the backend says which ones fit a vehicle type. */
+/**
+ * Worksheet templates with fixed fields; the backend says which ones fit a vehicle type. Own target values (the API's
+ * `CUSTOM` template) are no template here: they are [CustomSpecification]s of the vehicle.
+ */
 enum class MeasurementTemplate { VALVE_CLEARANCE, BRAKES, CHAIN, TIRES }
 
 enum class ValveKind { INTAKE, EXHAUST }
@@ -97,14 +100,31 @@ data class TireMeasurement(
     val conditionRear: String? = null,
 )
 
+/**
+ * A measured value of an own target value. Name, unit and limits are the target value's current ones as the backend
+ * sends them with the value; a value only typed in (not sent yet) has just [specificationId] and [value].
+ */
+data class CustomMeasurement(
+    val specificationId: Long,
+    val value: BigDecimal,
+    val name: String = "",
+    val unit: String = "",
+    val min: BigDecimal? = null,
+    val max: BigDecimal? = null,
+    val archived: Boolean = false,
+    val status: MeasurementStatus = MeasurementStatus.UNKNOWN,
+)
+
 /** Measured values of one maintenance log; `null` means the template was not measured. */
 data class Measurements(
     val valves: List<ValveMeasurement>? = null,
     val brakes: BrakeMeasurement? = null,
     val chain: ChainMeasurement? = null,
     val tires: TireMeasurement? = null,
+    /** Values of own target values, in the order of the target values. */
+    val custom: List<CustomMeasurement> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = valves == null && brakes == null && chain == null && tires == null
+    val isEmpty: Boolean get() = valves == null && brakes == null && chain == null && tires == null && custom.isEmpty()
 }
 
 /** The maintenance log a set of latest measurements comes from. */
@@ -113,6 +133,8 @@ data class MeasurementSource(val logId: Long, val performedAt: LocalDate, val mi
 data class LatestMeasurements(
     val measurements: Measurements = Measurements(),
     val sources: Map<MeasurementTemplate, MeasurementSource> = emptyMap(),
+    /** The log of each value in [Measurements.custom], by target value id. */
+    val customSources: Map<Long, MeasurementSource> = emptyMap(),
 )
 
 /** What recording and showing measurements needs for one vehicle. */
@@ -120,7 +142,12 @@ data class MeasurementContext(
     val templates: List<MeasurementTemplate>,
     val specification: Specification,
     val latest: LatestMeasurements,
-)
+    /** Own target values in their order, archived ones included (last); empty on servers without them. */
+    val customSpecifications: List<CustomSpecification> = emptyList(),
+) {
+    /** The own target values offered for new measurements. */
+    val activeCustom: List<CustomSpecification> get() = customSpecifications.filterNot { it.archived }
+}
 
 data class ShimInput(val kind: ValveKind, val measured: BigDecimal?, val shimOld: BigDecimal?)
 

@@ -14,6 +14,7 @@ import de.bikemaintainer.app.data.network.ApiProvider
 import de.bikemaintainer.app.data.network.ErrorIdState
 import de.bikemaintainer.app.data.network.SessionState
 import de.bikemaintainer.app.data.repository.ApiAuthRepository
+import de.bikemaintainer.app.data.repository.ApiCustomSpecificationRepository
 import de.bikemaintainer.app.data.repository.ApiMaintenanceRepository
 import de.bikemaintainer.app.data.repository.ApiMeasurementRepository
 import de.bikemaintainer.app.data.repository.ApiTemplateRepository
@@ -81,6 +82,7 @@ class TestApp(dir: File) {
         { openVehicle.value = null },
         pending = pending,
         templates = templates,
+        customSpecifications = ApiCustomSpecificationRepository(provider),
     )
 
     /** The app's navigation, so steps can wait until a page accepts taps (RESUMED). */

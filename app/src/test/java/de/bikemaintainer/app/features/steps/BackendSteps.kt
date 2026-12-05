@@ -127,6 +127,25 @@ class BackendSteps {
         backend.templates[backend.vehicle(vehicle).id] = names.split(",").map { template(it.trim()) }
     }
 
+    @Given("the vehicle {string} has the own target value {string} in {string} from {string} to {string}")
+    fun customSpecification(vehicle: String, name: String, unit: String, min: String, max: String) {
+        backend.addCustomSpecification(backend.vehicle(vehicle).id, name, unit, limit(min), limit(max))
+    }
+
+    @Given("the vehicle {string} has the own target value {string} in {string} from {string} to {string} for the task {string}")
+    fun customSpecificationForTask(vehicle: String, name: String, unit: String, min: String, max: String, task: String) {
+        backend.addCustomSpecification(backend.vehicle(vehicle).id, name, unit, limit(min), limit(max), backend.task(task).id)
+    }
+
+    @Given("{string} was measured with {string} at {int} km")
+    fun customMeasured(name: String, value: String, km: Int) {
+        val spec = backend.customSpecification(name)
+        backend.addCustomMeasurement(backend.vehicleOfCustom(spec.id), spec.id, BigDecimal(value), km)
+    }
+
+    /** "-" means no limit. */
+    private fun limit(text: String): BigDecimal? = text.takeUnless { it == "-" }?.let(::BigDecimal)
+
     // ---- connection ----
 
     @Given("I have no connection")
@@ -163,6 +182,31 @@ class BackendSteps {
         val brakes = backend.logs.single { it.vehicleId == backend.vehicle(vehicle).id }.measurements?.brakes
         assertEquals(0, BigDecimal(value).compareTo(brakes?.padFront))
     }
+
+    @Then("the backend stored the measured value {string} for {string}")
+    fun storedCustomValue(value: String, name: String) {
+        val spec = backend.customSpecification(name)
+        val values = backend.logs.mapNotNull { log ->
+            log.measurements?.customMeasurements?.firstOrNull { it.customSpecificationId == spec.id }?.`value`
+        }
+        assertEquals("Measured values of \"$name\": $values", 1, values.count { BigDecimal(value).compareTo(it) == 0 })
+    }
+
+    @Then("the backend has the own target value {string} in {string} from {string} to {string}")
+    fun hasCustomSpecification(name: String, unit: String, min: String, max: String) {
+        val spec = backend.customSpecification(name)
+        assertEquals(unit, spec.unit)
+        assertEquals(limit(min)?.stripTrailingZeros(), spec.min?.stripTrailingZeros())
+        assertEquals(limit(max)?.stripTrailingZeros(), spec.max?.stripTrailingZeros())
+        assertEquals(false, spec.archived)
+    }
+
+    @Then("the own target value {string} is archived on the backend")
+    fun customArchived(name: String) = assertEquals(true, backend.customSpecification(name).archived)
+
+    @Then("the backend has no own target value {string}")
+    fun noCustomSpecification(name: String) =
+        assertEquals(emptyList<Any>(), backend.customSpecifications.values.filter { it.name == name })
 
     @Then("the backend has the vehicle {string} with {int} km")
     fun vehicleMileage(vehicle: String, km: Int) = assertEquals(km, backend.vehicle(vehicle).currentMileage)

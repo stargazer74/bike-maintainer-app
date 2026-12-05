@@ -105,6 +105,9 @@ fun LogMaintenanceScreen(
                 onChain = viewModel::onChain,
                 onTires = viewModel::onTires,
                 onScan = onScanWorksheet,
+                onCustom = viewModel::onCustom,
+                onAddCustom = viewModel::addCustom,
+                onRemoveCustom = viewModel::removeCustom,
             ),
         ),
     )

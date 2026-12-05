@@ -1,6 +1,14 @@
 package de.bikemaintainer.app.ui.logmaintenance
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import de.bikemaintainer.app.domain.CustomSpecification
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.bikemaintainer.app.R
@@ -60,6 +70,9 @@ data class MeasurementActions(
     val onTires: (TireDraft) -> Unit,
     /** Opens the camera to read a filled-in worksheet (Epic #120). */
     val onScan: () -> Unit = {},
+    val onCustom: (specificationId: Long, value: String) -> Unit = { _, _ -> },
+    val onAddCustom: (specificationId: Long) -> Unit = {},
+    val onRemoveCustom: (specificationId: Long) -> Unit = {},
 )
 
 private val CYLINDER_OPTIONS = 1..8
@@ -74,7 +87,10 @@ fun MeasurementSection(state: LogMaintenanceUiState, actions: MeasurementActions
     val context = state.measurementContext
     val drafts = state.measurements
     val templates = context?.templates.orEmpty()
-    if (context != null && templates.isEmpty() && drafts == MeasurementDrafts()) return
+    val specifications = context?.customSpecifications.orEmpty()
+    val customRows = customRows(specifications, drafts, state.selected)
+    val addable = addableCustom(specifications, customRows)
+    if (context != null && templates.isEmpty() && drafts == MeasurementDrafts() && context.activeCustom.isEmpty()) return
     val enabled = !state.locked
     val spec = context?.specification ?: Specification()
     val latest = context?.latest ?: LatestMeasurements()
@@ -89,11 +105,13 @@ fun MeasurementSection(state: LogMaintenanceUiState, actions: MeasurementActions
         drafts.brakes?.let { BrakeCard(it, spec, latest, f, actions) }
         drafts.chain?.let { ChainCard(it, spec, latest, f, actions) }
         drafts.tires?.let { TireCard(it, spec, latest, f, actions) }
+        if (customRows.isNotEmpty()) CustomCard(customRows, latest, f, actions)
         templates.filterNot { drafts.has(it) }.forEach { template ->
             OutlinedButton(onClick = { actions.onAdd(template) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(template.addRes()))
             }
         }
+        if (addable.isNotEmpty()) AddCustomButton(addable, enabled, actions.onAddCustom)
         if (templates.isNotEmpty()) {
             if (state.access.canScan) {
                 OutlinedButton(onClick = actions.onScan, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
@@ -490,5 +508,65 @@ private fun TireCard(t: TireDraft, spec: Specification, latest: LatestMeasuremen
         }
         TextInput(t.conditionFront, { actions.onTires(t.copy(conditionFront = it)) }, stringResource(R.string.measure_tires_condition_front), f)
         TextInput(t.conditionRear, { actions.onTires(t.copy(conditionRear = it)) }, stringResource(R.string.measure_tires_condition_rear), f)
+    }
+}
+
+/** Own target values of the log: one field per row, labelled with name and unit, with target, last value and status. */
+@Composable
+private fun CustomCard(rows: List<CustomRow>, latest: LatestMeasurements, f: Fields, actions: MeasurementActions) {
+    val previous = latest.measurements.custom.associateBy { it.specificationId }
+    AppCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.measure_custom_title), style = MaterialTheme.typography.titleSmall)
+            rows.forEach { row ->
+                val spec = row.specification
+                val name = spec?.name ?: stringResource(R.string.measure_custom_unknown)
+                Row(verticalAlignment = Alignment.Top) {
+                    NumberField(
+                        value = row.value,
+                        onChange = { actions.onCustom(row.specificationId, it) },
+                        label = if (spec == null) name else stringResource(R.string.measure_custom_label, name, spec.unit),
+                        f = f,
+                        error = decimalError(row.value, MeasureKind.CUSTOM),
+                        target = spec?.let { targetText(it.min, it.max) },
+                        previous = previous[row.specificationId]?.value,
+                        status = spec?.let { rangeStatus(row.value, MeasureKind.CUSTOM, it.min, it.max) } ?: MeasurementStatus.UNKNOWN,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!row.suggested) {
+                        val removeLabel = stringResource(R.string.measure_custom_remove, name)
+                        TextButton(
+                            onClick = { actions.onRemoveCustom(row.specificationId) },
+                            enabled = f.enabled,
+                            modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = removeLabel },
+                        ) {
+                            Text(stringResource(R.string.measure_custom_remove_short))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Offers the active own target values that are not part of the log yet. */
+@Composable
+private fun AddCustomButton(addable: List<CustomSpecification>, enabled: Boolean, onAdd: (Long) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.measure_custom_add))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            addable.forEach { spec ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.measure_custom_label, spec.name, spec.unit)) },
+                    onClick = {
+                        open = false
+                        onAdd(spec.id)
+                    },
+                )
+            }
+        }
     }
 }
