@@ -14,6 +14,10 @@ import de.bikemaintainer.app.domain.VehicleSummary
 import de.bikemaintainer.app.domain.VehicleType
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.getBoundsInRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +51,21 @@ class VehiclesScreenTest {
                 onAddVehicle = onAddVehicle,
             )
         }
+    }
+
+    /** app#114: when the update ends, the cards stay where they are, so a tap in that moment still hits. */
+    @Test fun cardsStayInPlaceWhenTheUpdateEnds() {
+        var state by mutableStateOf(VehiclesUiState(summaries = listOf(summary), updating = true))
+        compose.setContent {
+            VehiclesContent(state = state, onRefresh = {}, onRetry = {}, onOpenVehicle = {}, onOpenSettings = {})
+        }
+        val before = compose.onNodeWithText("Africa Twin").getBoundsInRoot().top
+
+        state = state.copy(updating = false)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Wird aktualisiert …").assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("Africa Twin").getBoundsInRoot().top)
     }
 
     @Test fun cardShowsNameMileageAndStatus() {

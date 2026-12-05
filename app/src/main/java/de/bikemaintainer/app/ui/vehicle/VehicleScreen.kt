@@ -64,6 +64,9 @@ import de.bikemaintainer.app.ui.common.AppCard
 import de.bikemaintainer.app.ui.common.ErrorText
 import de.bikemaintainer.app.ui.common.OfflineNotice
 import de.bikemaintainer.app.ui.common.UpdatingNotice
+import de.bikemaintainer.app.ui.common.STATUS_LINE
+import de.bikemaintainer.app.ui.common.StatusLinePlaceholder
+import de.bikemaintainer.app.ui.common.rememberStatusLine
 import de.bikemaintainer.app.ui.common.LoadingIndicator
 import de.bikemaintainer.app.ui.common.ReadOnlyNotice
 import de.bikemaintainer.app.ui.common.StatusDot
@@ -248,6 +251,7 @@ fun VehicleContent(
         ) {
             val vehicle = state.vehicle
             val error = state.error
+            val statusLine = rememberStatusLine(state.updating || state.asOf != null)
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(16.dp),
@@ -274,9 +278,11 @@ fun VehicleContent(
                     else -> {
                         val asOf = state.asOf
                         if (state.updating) {
-                            item { UpdatingNotice() }
+                            item(key = STATUS_LINE) { UpdatingNotice() }
                         } else if (asOf != null) {
-                            item { OfflineNotice(asOf) }
+                            item(key = STATUS_LINE) { OfflineNotice(asOf) }
+                        } else if (statusLine) {
+                            item(key = STATUS_LINE) { StatusLinePlaceholder() }
                         }
                         item { VehicleHeader(vehicle) }
                         item { VehicleButtons(state, actions) }

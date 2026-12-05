@@ -32,6 +32,10 @@ import de.bikemaintainer.app.ui.logmaintenance.LogResult
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.getBoundsInRoot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -137,6 +141,23 @@ class VehicleScreenTest {
         compose.onNodeWithText("12.345 km").assertExists()
         compose.onNodeWithText("Wird aktualisiert …").assertExists()
         compose.onNodeWithText("Offline – Stand vom", substring = true).assertDoesNotExist()
+    }
+
+    /** app#114: when the update ends, the buttons stay where they are, so a tap in that moment still hits. */
+    @Test fun buttonsStayInPlaceWhenTheUpdateEnds() {
+        var state by mutableStateOf(
+            VehicleUiState(vehicle = vehicle, tasks = listOf(task(1, "Ölwechsel", TaskStatus.OK)), updating = true),
+        )
+        compose.setContent {
+            VehicleContent(state = state, onBack = {}, onRefresh = {}, onRetry = {}, actions = noActions)
+        }
+        val before = compose.onNodeWithText("Wartung erfassen").getBoundsInRoot().top
+
+        state = state.copy(updating = false)
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Wird aktualisiert …").assertDoesNotExist()
+        assertEquals(before, compose.onNodeWithText("Wartung erfassen").getBoundsInRoot().top)
     }
 
     @Test fun whileDeletingTheActionsAreDisabled() {
