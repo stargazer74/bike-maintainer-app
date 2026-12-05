@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import de.bikemaintainer.app.data.network.SessionStatus
 import de.bikemaintainer.app.data.repository.AuthRepository
+import de.bikemaintainer.app.data.repository.CustomSpecificationRepository
 import de.bikemaintainer.app.data.repository.MaintenanceRepository
 import de.bikemaintainer.app.data.repository.MeasurementRepository
 import de.bikemaintainer.app.data.repository.TemplateRepository
@@ -55,6 +56,8 @@ import de.bikemaintainer.app.ui.setup.ServerScanScreen
 import de.bikemaintainer.app.ui.setup.SetupScreen
 import de.bikemaintainer.app.ui.setup.SetupViewModel
 import de.bikemaintainer.app.ui.setup.WelcomeScreen
+import de.bikemaintainer.app.ui.customspec.CustomSpecificationsScreen
+import de.bikemaintainer.app.ui.customspec.CustomSpecificationsViewModel
 import de.bikemaintainer.app.ui.taskform.TaskFormScreen
 import de.bikemaintainer.app.ui.taskform.TaskFormViewModel
 import de.bikemaintainer.app.ui.template.TemplateScreen
@@ -67,6 +70,7 @@ import de.bikemaintainer.app.ui.vehicleform.VehicleFormViewModel
 import de.bikemaintainer.app.ui.vehicles.VehiclesScreen
 import de.bikemaintainer.app.ui.vehicles.VehiclesViewModel
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.CustomSpecificationInput
 import de.bikemaintainer.app.domain.MeasurementTemplate
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.domain.TemplateApplication
@@ -103,7 +107,23 @@ class AppDependencies(
     val odometerScanner: OdometerScanner = NoOdometerScanner,
     /** Vehicle templates (online only); tests that are not about them keep the default (no connection). */
     val templates: TemplateRepository = NoTemplates,
+    /** Own target values (online only); tests that are not about them keep the default (no connection). */
+    val customSpecifications: CustomSpecificationRepository = NoCustomSpecifications,
 )
+
+private object NoCustomSpecifications : CustomSpecificationRepository {
+    private val offline = Outcome.Failure(AppError.Network)
+
+    override suspend fun list(vehicleId: Long) = offline
+
+    override suspend fun create(vehicleId: Long, input: CustomSpecificationInput) = offline
+
+    override suspend fun update(vehicleId: Long, id: Long, input: CustomSpecificationInput) = offline
+
+    override suspend fun delete(vehicleId: Long, id: Long) = offline
+
+    override suspend fun restore(vehicleId: Long, id: Long) = offline
+}
 
 private object NoTemplates : TemplateRepository {
     override suspend fun search(params: TemplateSearchParams): Outcome<List<TemplateSummary>> = Outcome.Failure(AppError.Network)
@@ -284,6 +304,7 @@ fun AppNavHost(deps: AppDependencies, start: Any, navController: NavHostControll
                 odometerResult = entry.savedStateHandle.getStateFlow<Int?>(ODOMETER_RESULT_KEY, null),
                 onOdometerResultShown = { entry.savedStateHandle[ODOMETER_RESULT_KEY] = null },
                 onApplyTemplate = dropUnlessResumed { navController.navigate(TemplateRoute(route.vehicleId)) },
+                onManageCustom = dropUnlessResumed { navController.navigate(CustomSpecificationsRoute(route.vehicleId)) },
                 templateResult = entry.savedStateHandle.getStateFlow<String?>(TEMPLATE_RESULT_KEY, null),
                 onTemplateResultShown = { entry.savedStateHandle[TEMPLATE_RESULT_KEY] = null },
             )
@@ -336,6 +357,18 @@ fun AppNavHost(deps: AppDependencies, start: Any, navController: NavHostControll
                 onBack = back,
                 onSaved = { if (navController.currentBackStackEntry == entry) navController.popBackStack() },
             )
+        }
+        composable<CustomSpecificationsRoute> { entry ->
+            val route = entry.toRoute<CustomSpecificationsRoute>()
+            val back = navController.popBackOnce()
+            val viewModel: CustomSpecificationsViewModel = viewModel(
+                factory = viewModelFactory {
+                    initializer {
+                        CustomSpecificationsViewModel(route.vehicleId, deps.customSpecifications, deps.maintenance, deps.auth)
+                    }
+                },
+            )
+            CustomSpecificationsScreen(viewModel = viewModel, onBack = back)
         }
         composable<TemplateRoute> { entry ->
             val route = entry.toRoute<TemplateRoute>()

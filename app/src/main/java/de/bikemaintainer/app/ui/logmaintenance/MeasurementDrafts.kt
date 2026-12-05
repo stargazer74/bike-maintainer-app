@@ -2,6 +2,9 @@ package de.bikemaintainer.app.ui.logmaintenance
 
 import de.bikemaintainer.app.domain.BrakeMeasurement
 import de.bikemaintainer.app.domain.ChainMeasurement
+import de.bikemaintainer.app.domain.CustomLimits
+import de.bikemaintainer.app.domain.CustomMeasurement
+import de.bikemaintainer.app.domain.CustomSpecification
 import de.bikemaintainer.app.domain.DecimalError
 import de.bikemaintainer.app.domain.DecimalInput
 import de.bikemaintainer.app.domain.Measured
@@ -64,6 +67,10 @@ data class TireDraft(
     val conditionRear: String = "",
 )
 
+/** The typed value of one own target value. */
+@Serializable
+data class CustomDraft(val specificationId: Long, val value: String = "")
+
 /** Measurements of the log being recorded; `null` means the template is not part of it. Kept across process death. */
 @Serializable
 data class MeasurementDrafts(
@@ -71,7 +78,22 @@ data class MeasurementDrafts(
     val brakes: BrakeDraft? = null,
     val chain: ChainDraft? = null,
     val tires: TireDraft? = null,
+    /** Own target values added by the user or typed into; suggested rows that are still empty are not kept here. */
+    val custom: List<CustomDraft> = emptyList(),
 ) {
+    /** The value typed for an own target value, "" if none. */
+    fun customValue(specificationId: Long): String = custom.firstOrNull { it.specificationId == specificationId }?.value.orEmpty()
+
+    /** Sets the value of an own target value, adding it if it is not part of the log yet. */
+    fun withCustom(specificationId: Long, value: String): MeasurementDrafts =
+        if (custom.any { it.specificationId == specificationId }) {
+            copy(custom = custom.map { if (it.specificationId == specificationId) it.copy(value = value) else it })
+        } else {
+            copy(custom = custom + CustomDraft(specificationId, value))
+        }
+
+    fun withoutCustom(specificationId: Long): MeasurementDrafts = copy(custom = custom.filterNot { it.specificationId == specificationId })
+
     fun has(template: MeasurementTemplate): Boolean = when (template) {
         MeasurementTemplate.VALVE_CLEARANCE -> valves != null
         MeasurementTemplate.BRAKES -> brakes != null
@@ -87,19 +109,20 @@ data class MeasurementDrafts(
     }
 }
 
-/** Kinds of input, each with the limits of the API. */
-enum class MeasureKind(val max: BigDecimal, val decimals: Int) {
+/** Kinds of input, each with the limits of the API; only values of own target values may be negative. */
+enum class MeasureKind(val max: BigDecimal, val decimals: Int, val signed: Boolean = false) {
     CLEARANCE(MeasurementLimits.CLEARANCE, 3),
     SHIM(MeasurementLimits.SHIM, 3),
     LENGTH(MeasurementLimits.LENGTH, 3),
     TREAD(MeasurementLimits.TREAD, 3),
     PRESSURE(MeasurementLimits.PRESSURE, 2),
+    CUSTOM(CustomLimits.VALUE, CustomLimits.DECIMALS, signed = true),
 }
 
 /** What is wrong with one field; shown below it once the user tried to save. */
 enum class FieldError { FORMAT, RANGE, DECIMALS, LINKS, DOT }
 
-fun parse(text: String, kind: MeasureKind): DecimalInput = parseDecimal(text, kind.max, kind.decimals)
+fun parse(text: String, kind: MeasureKind): DecimalInput = parseDecimal(text, kind.max, kind.decimals, kind.signed)
 
 fun decimalError(text: String, kind: MeasureKind): FieldError? = when (val input = parse(text, kind)) {
     is DecimalInput.Invalid -> when (input.reason) {
@@ -178,6 +201,37 @@ fun newValveDrafts(specification: Specification, latest: List<ValveMeasurement>?
 fun BigDecimal.toInput(decimalSeparator: Char): String =
     stripTrailingZeros().toPlainString().replace('.', decimalSeparator)
 
+/** One input row of an own target value in the log form. */
+data class CustomRow(
+    val specificationId: Long,
+    /** `null` if the target value is not known (yet): measurement context not loaded. */
+    val specification: CustomSpecification?,
+    val value: String,
+    /** Shown because a ticked task suggests it; it has no remove button while it is empty. */
+    val suggested: Boolean,
+)
+
+/**
+ * The rows of own target values: the ones in [drafts] plus the active ones linked to a ticked task ([selectedTasks]),
+ * in the order of [specifications]; drafts of unknown target values last.
+ */
+fun customRows(specifications: List<CustomSpecification>, drafts: MeasurementDrafts, selectedTasks: Set<Long>): List<CustomRow> {
+    val typed = drafts.custom.associateBy { it.specificationId }
+    val suggestedIds = specifications.filter { !it.archived && it.taskId != null && it.taskId in selectedTasks }.map { it.id }.toSet()
+    val known = specifications.filter { it.id in typed || it.id in suggestedIds }.map { spec ->
+        CustomRow(spec.id, spec, typed[spec.id]?.value.orEmpty(), suggested = spec.id in suggestedIds && spec.id !in typed)
+    }
+    val knownIds = specifications.map { it.id }.toSet()
+    val unknown = drafts.custom.filter { it.specificationId !in knownIds }.map { CustomRow(it.specificationId, null, it.value, false) }
+    return known + unknown
+}
+
+/** Active own target values that can still be added to the log. */
+fun addableCustom(specifications: List<CustomSpecification>, rows: List<CustomRow>): List<CustomSpecification> {
+    val shown = rows.map { it.specificationId }.toSet()
+    return specifications.filter { !it.archived && it.id !in shown }
+}
+
 /** The number of links is taken from the vehicle's wear limit, so the measurement can be checked against it. */
 fun newChainDraft(specification: Specification) = ChainDraft(wearLinks = specification.chainWearLinks?.toString().orEmpty())
 
@@ -205,6 +259,7 @@ fun MeasurementDrafts.firstError(): FieldError? {
             add(dotError(it.dotFront))
             add(dotError(it.dotRear))
         }
+        custom.forEach { add(decimalError(it.value, MeasureKind.CUSTOM)) }
     }
     return errors.firstOrNull { it != null }
 }
@@ -258,6 +313,9 @@ fun MeasurementDrafts.toMeasurements() = Measurements(
             conditionFront = it.conditionFront.textOrNull(),
             conditionRear = it.conditionRear.textOrNull(),
         )
+    },
+    custom = custom.mapNotNull { draft ->
+        parse(draft.value, MeasureKind.CUSTOM).valueOrNull()?.let { CustomMeasurement(draft.specificationId, it) }
     },
 )
 
@@ -328,5 +386,6 @@ fun Measurements.toDrafts(decimalSeparator: Char): MeasurementDrafts {
                 conditionRear = it.conditionRear.orEmpty(),
             )
         },
+        custom = custom.map { CustomDraft(it.specificationId, it.value.text()) },
     )
 }

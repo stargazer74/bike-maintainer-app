@@ -141,4 +141,52 @@ class MeasurementRepositoryTest {
         assertTrue("blank text is left out", brakes["fluidCondition"] == null || brakes["fluidCondition"].toString() == "null")
         assertTrue("unmeasured templates are left out", body["chain"] == null || body["chain"].toString() == "null")
     }
+
+    @Test
+    fun templatesSkipCustomAndOnesTheAppDoesNotKnow() {
+        val repo = setUp { request ->
+            if (request.url.encodedPath.endsWith("/worksheets")) {
+                json("""[{"template":"VALVE_CLEARANCE"},{"template":"CUSTOM"},{"template":"SUSPENSION"},{"template":"BRAKES"},{}]""")
+            } else {
+                contextHandler()(request)
+            }
+        }
+        val context = (runBlocking { repo.context(3) } as Outcome.Success).value
+        assertEquals(listOf(MeasurementTemplate.VALVE_CLEARANCE, MeasurementTemplate.BRAKES), context.templates)
+    }
+
+    @Test
+    fun contextHasOwnTargetValuesAndTheirLastValues() {
+        val repo = setUp { request ->
+            when (request.url.encodedPath) {
+                "/api/v1/vehicles/3/custom-specifications" -> json(
+                    """[{"id":8,"name":"Alt","unit":"mm","max":1,"sortOrder":1,"archived":true},
+                        {"id":7,"name":"Leerlauf","unit":"U/min","min":1100,"max":1300,"sortOrder":0,"archived":false}]""",
+                )
+                "/api/v1/vehicles/3/measurements/latest" -> json(
+                    """{"measurements":{"customMeasurements":[{"customSpecificationId":7,"name":"Leerlauf","unit":"U/min",
+                        "min":1100,"max":1300,"archived":false,"value":1400,"status":"OUT_OF_RANGE"}]},
+                       "sources":{"customMeasurements":[{"customSpecificationId":7,"logId":5,"performedAt":"2026-11-02",
+                        "mileageAtPerformed":18000}]}}""",
+                )
+                else -> contextHandler()(request)
+            }
+        }
+        val context = (runBlocking { repo.context(3) } as Outcome.Success).value
+        assertEquals(listOf(7L, 8L), context.customSpecifications.map { it.id })
+        assertEquals(listOf(7L), context.activeCustom.map { it.id })
+        val value = context.latest.measurements.custom.single()
+        assertEquals(MeasurementStatus.OUT_OF_RANGE, value.status)
+        assertEquals("U/min", value.unit)
+        assertEquals(0, BigDecimal("1400").compareTo(value.value))
+        assertEquals(mapOf(7L to MeasurementSource(5, LocalDate.of(2026, 11, 2), 18000)), context.latest.customSources)
+    }
+
+    @Test
+    fun contextWorksWithoutOwnTargetValuesOnAnOlderServer() {
+        // The handler answers 404 for the unknown custom-specifications endpoint, like a server before API 2.23.
+        val context = (runBlocking { setUp(contextHandler()).context(3) } as Outcome.Success).value
+        assertEquals(emptyList<Any>(), context.customSpecifications)
+        assertEquals(2, context.templates.size)
+    }
 }

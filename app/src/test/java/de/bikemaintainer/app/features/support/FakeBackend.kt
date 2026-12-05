@@ -7,6 +7,11 @@ import de.bikemaintainer.app.api.models.ApplyTemplateResponse
 import de.bikemaintainer.app.api.models.AppConfigResponse
 import de.bikemaintainer.app.api.models.BrakeMeasurementResponse
 import de.bikemaintainer.app.api.models.Currency
+import de.bikemaintainer.app.api.models.CustomMeasurementRequest
+import de.bikemaintainer.app.api.models.CustomMeasurementResponse
+import de.bikemaintainer.app.api.models.CustomMeasurementSource
+import de.bikemaintainer.app.api.models.CustomSpecificationRequest
+import de.bikemaintainer.app.api.models.CustomSpecificationResponse
 import de.bikemaintainer.app.api.models.DeleteAccountRequest
 import de.bikemaintainer.app.api.models.DeviceLoginRequest
 import de.bikemaintainer.app.api.models.DeviceLoginResponse
@@ -17,6 +22,7 @@ import de.bikemaintainer.app.api.models.LatestMeasurementsResponse
 import de.bikemaintainer.app.api.models.LatestMeasurementsResponseSources
 import de.bikemaintainer.app.api.models.MaintenanceLogRequest
 import de.bikemaintainer.app.api.models.MaintenanceLogResponse
+import de.bikemaintainer.app.api.models.MaintenanceMeasurementsRequest
 import de.bikemaintainer.app.api.models.MaintenanceMeasurementsResponse
 import de.bikemaintainer.app.api.models.MaintenanceTaskRequest
 import de.bikemaintainer.app.api.models.MaintenanceTaskResponse
@@ -42,6 +48,7 @@ import de.bikemaintainer.app.api.models.VehicleTemplateTaskResponse
 import de.bikemaintainer.app.api.models.VehicleType
 import de.bikemaintainer.app.api.models.WorksheetTemplate
 import de.bikemaintainer.app.api.models.WorksheetTemplateResponse
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -137,6 +144,8 @@ class FakeBackend(
     val logs = mutableListOf<MaintenanceLogResponse>()
     val templates = mutableMapOf<Long, List<WorksheetTemplate>>()
     val specifications = mutableMapOf<Long, VehicleSpecifications>()
+    /** Own target values of all vehicles by id, in creation order (= sort order). */
+    val customSpecifications = linkedMapOf<Long, CustomSpecificationResponse>()
     /** The template catalog by id. */
     val vehicleTemplates = linkedMapOf<String, VehicleTemplateResponse>()
     val registrations = mutableListOf<RegisterRequest>()
@@ -368,10 +377,13 @@ class FakeBackend(
                 ok(ListSerializer(MaintenanceLogResponse.serializer()), logs.filter { it.vehicleId == vehicleId })
             sub == listOf("maintenance-logs") && method == "POST" -> createLog(vehicle, body(request, MaintenanceLogRequest.serializer()))
             sub == listOf("template") && method == "POST" -> applyTemplate(vehicle, body(request, ApplyTemplateRequest.serializer()))
+            // Like the server: CUSTOM as long as the vehicle has an active own target value.
             sub == listOf("worksheets") && method == "GET" -> ok(
                 ListSerializer(WorksheetTemplateResponse.serializer()),
-                templates[vehicleId].orEmpty().map { WorksheetTemplateResponse(it) },
+                (templates[vehicleId].orEmpty() + listOfNotNull(WorksheetTemplate.CUSTOM.takeIf { customOf(vehicleId).isNotEmpty() }))
+                    .map { WorksheetTemplateResponse(it) },
             )
+            sub.firstOrNull() == "custom-specifications" -> customSpecification(vehicleId, method, sub.drop(1), request)
             sub == listOf("specifications") && method == "GET" ->
                 ok(VehicleSpecifications.serializer(), specifications[vehicleId] ?: VehicleSpecifications())
             sub == listOf("measurements", "latest") && method == "GET" ->
@@ -444,6 +456,9 @@ class FakeBackend(
             performedTaskIds = taskIds.toList(),
             measurements = log.measurements?.let { m ->
                 MaintenanceMeasurementsResponse(
+                    customMeasurements = m.customMeasurements?.map { value ->
+                        customMeasurement(customSpecifications[value.customSpecificationId] ?: return error(400, "VALIDATION_FAILED"), value.`value`)
+                    }?.ifEmpty { null },
                     brakes = m.brakes?.let {
                         BrakeMeasurementResponse(
                             MeasurementStatus.UNKNOWN, MeasurementStatus.UNKNOWN, MeasurementStatus.UNKNOWN,
@@ -463,12 +478,123 @@ class FakeBackend(
 
     private fun latestOf(vehicleId: Long): LatestMeasurementsResponse {
         val withBrakes = logs.lastOrNull { it.vehicleId == vehicleId && it.measurements?.brakes != null }
+        val custom = customOf(vehicleId).mapNotNull { spec ->
+            logs.lastOrNull { log -> log.vehicleId == vehicleId && log.customValue(spec.id) != null }?.let { log ->
+                customMeasurement(spec, log.customValue(spec.id)!!) to
+                    CustomMeasurementSource(spec.id, log.id, log.performedAt, log.mileageAtPerformed)
+            }
+        }
         return LatestMeasurementsResponse(
-            MaintenanceMeasurementsResponse(brakes = withBrakes?.measurements?.brakes),
+            MaintenanceMeasurementsResponse(
+                brakes = withBrakes?.measurements?.brakes,
+                customMeasurements = custom.map { it.first }.ifEmpty { null },
+            ),
             LatestMeasurementsResponseSources(
                 brakes = withBrakes?.let { MeasurementSource(it.id, it.performedAt, it.mileageAtPerformed) },
+                customMeasurements = custom.map { it.second }.ifEmpty { null },
             ),
         )
+    }
+
+    private fun MaintenanceLogResponse.customValue(specificationId: Long): BigDecimal? =
+        measurements?.customMeasurements?.firstOrNull { it.customSpecificationId == specificationId }?.`value`
+
+    /** Active own target values of the vehicle in their order. */
+    private fun customOf(vehicleId: Long) = customSpecifications.values.filter { it.vehicleIdOf() == vehicleId && !it.archived }
+
+    private val customVehicles = mutableMapOf<Long, Long>()
+
+    private fun CustomSpecificationResponse.vehicleIdOf() = customVehicles[id]
+
+    /** Adds an own target value to [vehicleId], as the web app would have created it. */
+    fun addCustomSpecification(vehicleId: Long, name: String, unit: String, min: BigDecimal?, max: BigDecimal?, taskId: Long? = null): Long =
+        synchronized(this) {
+            val spec = CustomSpecificationResponse(id(), name, unit, id().toInt(), false, min, max, taskId)
+            customSpecifications[spec.id] = spec
+            customVehicles[spec.id] = vehicleId
+            spec.id
+        }
+
+    /** A maintenance log of [vehicleId] in the past that measured [value] for the own target value [specificationId]. */
+    fun addCustomMeasurement(vehicleId: Long, specificationId: Long, value: BigDecimal, km: Int) = synchronized(this) {
+        createLog(
+            vehicles.getValue(vehicleId),
+            MaintenanceLogRequest(
+                performedAt = LocalDate.of(2026, 1, 15),
+                mileageAtPerformed = km,
+                measurements = MaintenanceMeasurementsRequest(customMeasurements = listOf(CustomMeasurementRequest(specificationId, value))),
+            ),
+        )
+    }
+
+    fun vehicleOfCustom(specificationId: Long): Long = synchronized(this) { customVehicles.getValue(specificationId) }
+
+    fun customSpecification(name: String): CustomSpecificationResponse = synchronized(this) {
+        customSpecifications.values.firstOrNull { it.name == name } ?: error("No own target value \"$name\"")
+    }
+
+    /** Value against the current limits, limits included (like the server). */
+    private fun customMeasurement(spec: CustomSpecificationResponse, value: BigDecimal): CustomMeasurementResponse {
+        val inRange = (spec.min == null || value >= spec.min) && (spec.max == null || value <= spec.max)
+        return CustomMeasurementResponse(
+            spec.id, spec.name, spec.unit, spec.archived, value,
+            if (inRange) MeasurementStatus.OK else MeasurementStatus.OUT_OF_RANGE, spec.min, spec.max,
+        )
+    }
+
+    private fun customSpecification(vehicleId: Long, method: String, rest: List<String>, request: RecordedRequest): MockResponse {
+        val list = ListSerializer(CustomSpecificationResponse.serializer())
+        val ofVehicle = customSpecifications.values.filter { it.vehicleIdOf() == vehicleId }
+        fun sorted() = ofVehicle.sortedWith(compareBy({ it.archived }, { it.sortOrder }))
+        fun store(spec: CustomSpecificationResponse) = spec.also { customSpecifications[it.id] = it }
+        fun taken(name: String, except: Long?) = ofVehicle.any { it.id != except && it.name.equals(name, ignoreCase = true) }
+        if (rest.isEmpty()) {
+            return when (method) {
+                "GET" -> {
+                    val all = request.url.queryParameter("includeArchived") == "true"
+                    ok(list, sorted().filter { all || !it.archived })
+                }
+                "POST" -> {
+                    val body = body(request, CustomSpecificationRequest.serializer())
+                    if (body.min == null && body.max == null) return error(400, "VALIDATION_FAILED")
+                    val archived = ofVehicle.firstOrNull { it.archived && it.name.equals(body.name, ignoreCase = true) }
+                    when {
+                        archived != null -> ok(
+                            CustomSpecificationResponse.serializer(),
+                            store(archived.copy(name = body.name, unit = body.unit, min = body.min, max = body.max, taskId = body.taskId, archived = false, sortOrder = id().toInt())),
+                        )
+                        taken(body.name, null) -> error(409, "CONFLICT")
+                        ofVehicle.count { !it.archived } >= 50 -> error(409, "CUSTOM_SPECIFICATION_LIMIT")
+                        else -> {
+                            val id = addCustomSpecification(vehicleId, body.name, body.unit, body.min, body.max, body.taskId)
+                            ok(CustomSpecificationResponse.serializer(), customSpecifications.getValue(id), code = 201)
+                        }
+                    }
+                }
+                else -> unknown(request)
+            }
+        }
+        val spec = ofVehicle.firstOrNull { it.id == rest[0].toLongOrNull() } ?: return error(404, "NOT_FOUND")
+        return when {
+            rest.size == 1 && method == "PUT" -> {
+                val body = body(request, CustomSpecificationRequest.serializer())
+                if (body.min == null && body.max == null) return error(400, "VALIDATION_FAILED")
+                if (taken(body.name, spec.id)) return error(409, "CONFLICT")
+                ok(
+                    CustomSpecificationResponse.serializer(),
+                    store(spec.copy(name = body.name, unit = body.unit, min = body.min, max = body.max, taskId = body.taskId)),
+                )
+            }
+            rest.size == 1 && method == "DELETE" -> if (logs.any { it.customValue(spec.id) != null }) {
+                ok(CustomSpecificationResponse.serializer(), store(spec.copy(archived = true)))
+            } else {
+                customSpecifications.remove(spec.id)
+                empty(204)
+            }
+            rest == listOf(spec.id.toString(), "restore") && method == "POST" ->
+                ok(CustomSpecificationResponse.serializer(), store(spec.copy(archived = false, sortOrder = id().toInt())))
+            else -> unknown(request)
+        }
     }
 
     private fun tasksOf(vehicle: VehicleResponse) =

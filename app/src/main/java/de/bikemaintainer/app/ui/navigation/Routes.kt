@@ -37,6 +37,9 @@ const val SERVER_QR_KEY = "server_qr"
 /** Create a maintenance task of [vehicleId] ([taskId] `null`) or edit one. */
 @Serializable data class TaskFormRoute(val vehicleId: Long, val taskId: Long? = null)
 
+/** Manage the own target values of [vehicleId] (Epic backend#192); online only. */
+@Serializable data class CustomSpecificationsRoute(val vehicleId: Long)
+
 /** SavedStateHandle key under which the log screen hands its [de.bikemaintainer.app.ui.logmaintenance.LogResult] name to the detail. */
 const val LOG_RESULT_KEY = "log_result"
 
