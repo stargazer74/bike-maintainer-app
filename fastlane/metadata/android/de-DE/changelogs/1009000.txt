@@ -1,0 +1,3 @@
+• Eigene Sollwerte messen: Beim Erfassen einer Wartung schlagen angehakte Aufgaben ihre Sollwerte vor, weitere fügst du hinzu – auch offline
+• Letzte eigene Messwerte mit Status auf der Fahrzeugseite
+• Eigene Sollwerte direkt in der App anlegen, ändern, löschen und wiederherstellen

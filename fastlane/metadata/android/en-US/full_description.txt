@@ -6,7 +6,7 @@ What the app does
 • All vehicles with their due status at a glance: red overdue, yellow due soon
 • Each vehicle in detail with its maintenance tasks, the latest measurements and the specified values
 • Enter the mileage in a few taps
-• Log maintenance: tick off the work done, enter date, mileage and a note, plus measurements such as valve clearance, brakes, chain or tyres
+• Log maintenance: tick off the work done, enter date, mileage and a note, plus measurements such as valve clearance, brakes, chain or tyres and your own target values such as the spark plug gap
 • Photograph worksheets: your phone reads the handwritten values itself, the photo never leaves it
 • A notification as soon as maintenance is due
 • German and English, light and dark theme

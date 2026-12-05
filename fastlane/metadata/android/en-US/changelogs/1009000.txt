@@ -1,0 +1,3 @@
+• Measure your own target values: when you log maintenance, ticked tasks suggest their target values, you add others – also offline
+• Latest own measurements with their status on the vehicle page
+• Create, change, delete and restore own target values right in the app

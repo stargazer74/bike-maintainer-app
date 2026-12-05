@@ -6,7 +6,7 @@ Was die App kann
 • Alle Fahrzeuge mit ihrem Fälligkeitsstatus auf einen Blick: rot überfällig, gelb bald fällig
 • Jedes Fahrzeug im Detail mit seinen Wartungsaufgaben, den letzten Messwerten und den Sollwerten
 • Kilometerstand in wenigen Tipps eintragen
-• Wartung erfassen: erledigte Arbeiten abhaken, Datum, Kilometerstand und Notiz eintragen, dazu Messwerte wie Ventilspiel, Bremsen, Kette oder Reifen
+• Wartung erfassen: erledigte Arbeiten abhaken, Datum, Kilometerstand und Notiz eintragen, dazu Messwerte wie Ventilspiel, Bremsen, Kette oder Reifen und eigene Sollwerte wie den Elektrodenabstand
 • Arbeitsblätter fotografieren: Dein Handy liest die von Hand eingetragenen Werte selbst aus, das Foto verlässt es nie
 • Eine Benachrichtigung, sobald eine Wartung fällig wird
 • Deutsch und Englisch, helles und dunkles Design
