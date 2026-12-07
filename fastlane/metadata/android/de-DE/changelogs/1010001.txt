@@ -1,0 +1,2 @@
+• Wartungsbuch: Entfernt man beim Korrigieren alle Messwerte, werden sie jetzt auch auf dem Server gelöscht
+• Wartungsbuch und Anmeldung funktionieren auch, wenn der Server neue Währungen, Einheiten oder Sprachen kennt

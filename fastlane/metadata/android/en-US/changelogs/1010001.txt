@@ -1,0 +1,2 @@
+• Maintenance log: removing all measured values of an entry now removes them on the server too
+• Maintenance log and login keep working when the server knows new currencies, units or languages
