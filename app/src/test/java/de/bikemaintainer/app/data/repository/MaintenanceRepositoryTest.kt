@@ -136,6 +136,12 @@ class MaintenanceRepositoryTest {
         "currency":"EUR","totalCost":100.5,
         "measurements":{"tires":{"treadFront":3.5,"treadFrontStatus":"OK","treadRearStatus":"UNKNOWN","pressureFrontStatus":"UNKNOWN","pressureRearStatus":"UNKNOWN"}},"createdAt":"2026-11-09T10:00:00Z"}"""
 
+    private val NEWER_LOG = """{"id":9,"vehicleId":3,"performedAt":"2026-11-09","mileageAtPerformed":24100,
+        "clientEntryId":"2a7c2f4e-2a1f-4b55-9a51-3f9c1b0d6e11","performedTaskIds":[1],
+        "materials":[{"name":"Motoröl","quantity":4,"unit":"BARREL","partNumber":"ART-1","price":40.5,"lineTotal":40.5}],
+        "laborCost":60,"currency":"JPY","totalCost":100.5,
+        "measurements":{"tires":{"treadFront":3.5,"treadFrontStatus":"WORN","treadRearStatus":"UNKNOWN","pressureFrontStatus":"UNKNOWN","pressureRearStatus":"UNKNOWN"}},"createdAt":"2026-11-09T10:00:00Z"}"""
+
     private val OLDER_LOG = """{"id":8,"vehicleId":3,"performedAt":"2026-05-01","mileageAtPerformed":20000,
         "performedTaskIds":[1],"materials":[],"currency":"EUR","createdAt":"2026-05-01T10:00:00Z"}"""
 
@@ -220,6 +226,31 @@ class MaintenanceRepositoryTest {
         runBlocking { repo.updateLog(3, 8, LocalDate.of(2026, 5, 2), 20000, setOf(1L), null, null) }
         val body = Json.parseToJsonElement(env.requests.last().body!!.utf8()).jsonObject
         assertTrue(body["measurements"] == null || body["measurements"] == JsonNull)
+    }
+
+    @Test
+    fun aNewerServersUnknownValuesDoNotHideTheLogBook() {
+        // app#149: currency, material unit and measurement status this app does not know yet.
+        val repo = setUpLogs { json(if (it.url.encodedPath.endsWith("/9")) NEWER_LOG else "[$NEWER_LOG]") }
+        val logs = (runBlocking { repo.logs(3) } as Outcome.Success).value
+        assertEquals(listOf(9L), logs.map { it.id })
+        val log = (runBlocking { repo.log(3, 9) } as Outcome.Success).value
+        assertEquals(java.math.BigDecimal("3.5"), log.measurements!!.tires!!.treadFront.value)
+    }
+
+    @Test
+    fun changingALogKeepsValuesTheAppDoesNotKnow() {
+        val repo = setUpLogs { json(NEWER_LOG) }
+        val result = runBlocking { repo.updateLog(3, 9, LocalDate.of(2026, 11, 10), 24200, setOf(1L), null, null) }
+        assertEquals(Outcome.Success(Unit), result)
+        val body = Json.parseToJsonElement(env.requests.last().body!!.utf8()).jsonObject
+        val material = body["materials"]!!.jsonArray.single().jsonObject
+        assertEquals("BARREL", material["unit"]!!.jsonPrimitive.content)
+        assertEquals("ART-1", material["partNumber"]!!.jsonPrimitive.content)
+        assertEquals(setOf("name", "quantity", "unit", "partNumber", "price"), material.keys)
+        assertEquals("60", body["laborCost"]!!.jsonPrimitive.content)
+        assertEquals("2a7c2f4e-2a1f-4b55-9a51-3f9c1b0d6e11", body["clientEntryId"]!!.jsonPrimitive.content)
+        assertTrue(body["currency"] == null)
     }
 
     @Test
