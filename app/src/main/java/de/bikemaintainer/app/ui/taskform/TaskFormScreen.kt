@@ -2,8 +2,10 @@ package de.bikemaintainer.app.ui.taskform
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.bikemaintainer.app.R
 import de.bikemaintainer.app.domain.TaskDraft
@@ -112,6 +117,12 @@ fun TaskFormContent(
             enabled = enabled,
             number = true,
         )
+        Text(
+            stringResource(R.string.task_form_first_due_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.firstDueKmPassed) FirstDuePassedWarning()
         if (state.editing) {
             SwitchRow(
                 label = stringResource(R.string.task_form_active),
@@ -127,5 +138,22 @@ fun TaskFormContent(
         Button(onClick = onSave, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text(stringResource(R.string.save))
         }
+    }
+}
+
+/** Only a warning: the task can still be saved (app#140). */
+@Composable
+private fun FirstDuePassedWarning() {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            stringResource(R.string.task_form_first_due_passed),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(12.dp),
+        )
     }
 }

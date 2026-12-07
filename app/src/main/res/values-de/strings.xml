@@ -99,7 +99,7 @@
     <string name="vehicle_subtitle_year">Baujahr %1$d</string>
     <string name="task_overdue_km">Überfällig um %1$s km</string>
     <string name="task_due_soon_km">Fällig in %1$s km</string>
-    <string name="task_first_due_km">Erstfällig in %1$s km</string>
+    <string name="task_first_due_km">Erstmals fällig in %1$s km</string>
     <string name="task_ok_km">OK (%1$s km verbleibend)</string>
     <string name="task_never_performed">Fällig (noch nie durchgeführt)</string>
     <string name="task_done_on">Erledigt am %1$s</string>
@@ -112,8 +112,8 @@
         <item quantity="other">Fällig in %1$s Tagen</item>
     </plurals>
     <plurals name="task_first_due_days">
-        <item quantity="one">Erstfällig in %1$s Tag</item>
-        <item quantity="other">Erstfällig in %1$s Tagen</item>
+        <item quantity="one">Erstmals fällig in %1$s Tag</item>
+        <item quantity="other">Erstmals fällig in %1$s Tagen</item>
     </plurals>
     <plurals name="task_ok_days">
         <item quantity="one">OK (%1$s Tag verbleibend)</item>
@@ -392,6 +392,8 @@
     <string name="task_form_interval_months">Intervall in Monaten</string>
     <string name="task_form_first_due_km">Erstmals fällig bei km (optional)</string>
     <string name="task_form_first_due_months">Erstmals fällig nach Monaten (optional)</string>
+    <string name="task_form_first_due_hint">Nur für Aufgaben, die noch nie erledigt wurden: wann sie zum ersten Mal fällig sind – nicht die letzte Wartung. Die Monate zählen ab der Erstzulassung. Eine schon erledigte Wartung trägst du über „Wartung erfassen“ ein.</string>
+    <string name="task_form_first_due_passed">Diese Aufgabe wäre sofort überfällig. Wurde sie schon erledigt? Dann erfasse die Wartung über „Wartung erfassen“.</string>
     <string name="task_form_active">Aktiv</string>
     <string name="task_form_active_hint">Ausgeschaltete Aufgaben werden weder als fällig angezeigt noch beim Erfassen angeboten.</string>
     <string name="task_form_error_name">Bitte einen Namen eingeben (bis 255 Zeichen).</string>

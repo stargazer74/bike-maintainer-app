@@ -349,7 +349,7 @@ fun AppNavHost(deps: AppDependencies, start: Any, navController: NavHostControll
             val back = navController.popBackOnce()
             val viewModel: TaskFormViewModel = viewModel(
                 factory = viewModelFactory {
-                    initializer { TaskFormViewModel(route.vehicleId, route.taskId, deps.maintenance, deps.auth) }
+                    initializer { TaskFormViewModel(route.vehicleId, route.taskId, deps.maintenance, deps.auth, deps.vehicles) }
                 },
             )
             TaskFormScreen(
