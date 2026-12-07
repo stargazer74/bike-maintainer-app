@@ -1,0 +1,3 @@
+• Wartungsbuch auf der Fahrzeugseite: alle erfassten Wartungen, auch offline lesbar
+• Einträge antippen, um sie zu korrigieren (auch Messwerte) oder zu löschen
+• Aufgabenformular: Rückfrage, wenn eine neue Aufgabe sofort überfällig wäre; bei erledigten Aufgaben steht, wann sie zuletzt gemacht wurden

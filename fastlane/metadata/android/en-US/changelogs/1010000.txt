@@ -1,0 +1,3 @@
+• Maintenance log on the vehicle page: all logged maintenance, readable offline
+• Tap an entry to correct it (measured values too) or delete it
+• Task form: asks when a new task would be overdue right away; done tasks show when they were last done
