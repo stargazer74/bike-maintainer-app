@@ -21,7 +21,7 @@
 - `VehicleViewModel` lädt die Einträge zusammen mit Fahrzeug und Aufgaben (sonst verschiebt das spät ankommende
   Wartungsbuch die Knöpfe darunter, Taps gehen verloren); ein Fehler blendet das Wartungsbuch nur aus.
 - `LogMaintenanceRoute(vehicleId, pendingId, logId)`: mit `logId` bearbeitet das Formular einen übertragenen Eintrag
-  („Wartung bearbeiten“), Speichern ruft `updateLog`, neu ist „Löschen“ mit Rückfrage. Ergebnis `LogResult.UPDATED` bzw.
+  („Wartung bearbeiten“), Speichern ruft `updateLog`, neu ist „Wartung löschen“ mit Rückfrage. Ergebnis `LogResult.CHANGED` bzw.
   `DELETED` an die Fahrzeugseite.
 
 **Tests:** Repository gegen MockWebServer (Cache, Erhalt von Material/Kosten, 404), ViewModel-Tests mit Fakes,
