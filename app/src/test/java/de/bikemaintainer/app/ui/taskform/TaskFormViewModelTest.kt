@@ -84,34 +84,71 @@ class TaskFormViewModelTest {
         )
     }
 
-    @Test fun firstDueBelowTheMileageWarnsButCanBeSaved() {
+    @Test fun firstDueBelowTheMileageAsksAndSavesWhenConfirmed() {
         maintenance.createTaskResult = Outcome.Success(task)
         val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
         vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000") }
         assertTrue(vm.state.value.firstDueKmPassed)
-        vm.edit { it.copy(firstDueKm = "55000") }
-        assertFalse(vm.state.value.firstDueKmPassed)
-        vm.edit { it.copy(firstDueKm = "50000") }
         vm.save()
+        assertTrue(vm.state.value.askOverdue)
+        assertTrue(maintenance.createTaskCalls.isEmpty())
+        vm.confirmOverdue()
+        assertFalse(vm.state.value.askOverdue)
+        assertEquals(50000, maintenance.createTaskCalls.single().second.firstDueKm)
         assertTrue(vm.state.value.saved)
     }
 
-    @Test fun aTaskWithAMaintenanceEntryDoesNotWarn() {
-        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500, lastServiceMileage = 48000))
-        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
-        assertFalse(vm.state.value.firstDueKmPassed)
-    }
-
-    @Test fun aNeverPerformedTaskBeingEditedWarns() {
-        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500))
-        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
-        assertTrue(vm.state.value.firstDueKmPassed)
-    }
-
-    @Test fun withoutTheVehicleThereIsNoWarning() {
-        vehicles.vehicleResult = Outcome.Failure(AppError.NotFound)
+    @Test fun goingBackFromTheQuestionSavesNothing() {
         val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
         vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000") }
+        vm.save()
+        vm.dismissOverdue()
+        assertFalse(vm.state.value.askOverdue)
+        assertTrue(maintenance.createTaskCalls.isEmpty())
+        assertEquals("50000", vm.state.value.draft!!.firstDueKm)
+        // Confirming without a question pending does nothing.
+        vm.confirmOverdue()
+        assertTrue(maintenance.createTaskCalls.isEmpty())
+    }
+
+    @Test fun firstDueAheadSavesWithoutAsking() {
+        maintenance.createTaskResult = Outcome.Success(task)
+        val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
+        vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "55000") }
+        vm.save()
+        assertFalse(vm.state.value.askOverdue)
+        assertTrue(vm.state.value.saved)
+    }
+
+    @Test fun aTaskWithAMaintenanceEntryKeepsItsFirstDueWithoutAsking() {
+        val date = LocalDate.of(2026, 5, 1)
+        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500, lastServiceMileage = 48000, lastServiceDate = date))
+        maintenance.updateTaskResult = Outcome.Success(task)
+        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
+        assertFalse(vm.state.value.neverPerformed)
+        assertEquals(date, vm.state.value.lastServiceDate)
+        assertEquals(48000, vm.state.value.lastServiceMileage)
         assertFalse(vm.state.value.firstDueKmPassed)
+        vm.save()
+        assertFalse(vm.state.value.askOverdue)
+        assertEquals(500, maintenance.updateTaskCalls.single().third.firstDueKm)
+    }
+
+    @Test fun aNeverPerformedTaskBeingEditedAsks() {
+        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500))
+        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
+        assertTrue(vm.state.value.neverPerformed)
+        vm.save()
+        assertTrue(vm.state.value.askOverdue)
+    }
+
+    @Test fun withoutTheVehicleSavingDoesNotAsk() {
+        vehicles.vehicleResult = Outcome.Failure(AppError.NotFound)
+        maintenance.createTaskResult = Outcome.Success(task)
+        val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
+        vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000") }
+        vm.save()
+        assertFalse(vm.state.value.askOverdue)
+        assertTrue(vm.state.value.saved)
     }
 }

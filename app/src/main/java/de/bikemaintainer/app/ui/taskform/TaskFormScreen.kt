@@ -2,21 +2,19 @@ package de.bikemaintainer.app.ui.taskform
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.bikemaintainer.app.R
 import de.bikemaintainer.app.domain.TaskDraft
@@ -25,14 +23,22 @@ import de.bikemaintainer.app.ui.common.ErrorText
 import de.bikemaintainer.app.ui.common.FormScaffold
 import de.bikemaintainer.app.ui.common.FormTextField
 import de.bikemaintainer.app.ui.common.SwitchRow
+import de.bikemaintainer.app.ui.common.formatNumber
 import de.bikemaintainer.app.ui.common.saveMessageRes
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun TaskFormScreen(viewModel: TaskFormViewModel, onBack: () -> Unit, onSaved: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val currentOnSaved by rememberUpdatedState(onSaved)
     LaunchedEffect(state.saved) { if (state.saved) currentOnSaved() }
-    TaskFormContent(state, onBack, viewModel::retryLoad, viewModel::edit, viewModel::save)
+    TaskFormContent(
+        state, onBack, viewModel::retryLoad, viewModel::edit, viewModel::save,
+        onConfirmOverdue = viewModel::confirmOverdue,
+        onDismissOverdue = viewModel::dismissOverdue,
+    )
 }
 
 @Composable
@@ -42,7 +48,10 @@ fun TaskFormContent(
     onRetry: () -> Unit,
     onEdit: ((TaskDraft) -> TaskDraft) -> Unit,
     onSave: () -> Unit,
+    onConfirmOverdue: () -> Unit = {},
+    onDismissOverdue: () -> Unit = {},
 ) {
+    if (state.askOverdue) OverdueDialog(onConfirmOverdue, onDismissOverdue)
     FormScaffold(
         title = stringResource(if (state.editing) R.string.task_form_edit else R.string.task_form_new),
         onBack = onBack,
@@ -78,7 +87,7 @@ fun TaskFormContent(
             onChange = { v -> onEdit { it.copy(oneTime = v) } },
         )
         Text(
-            stringResource(if (draft.oneTime) R.string.task_form_due_hint else R.string.task_form_interval_hint),
+            stringResource(if (draft.oneTime) R.string.task_form_due_hint else R.string.task_form_interval_counts_hint),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -101,28 +110,32 @@ fun TaskFormContent(
             )
             if (TaskField.NO_INTERVAL in invalid) ErrorText(stringResource(R.string.task_form_error_no_interval))
         }
-        FormTextField(
-            value = draft.firstDueKm,
-            onValueChange = { v -> onEdit { it.copy(firstDueKm = v) } },
-            label = stringResource(R.string.task_form_first_due_km),
-            error = if (TaskField.FIRST_DUE_KM in invalid) numberError else null,
-            enabled = enabled,
-            number = true,
-        )
-        FormTextField(
-            value = draft.firstDueMonths,
-            onValueChange = { v -> onEdit { it.copy(firstDueMonths = v) } },
-            label = stringResource(R.string.task_form_first_due_months),
-            error = if (TaskField.FIRST_DUE_MONTHS in invalid) numberError else null,
-            enabled = enabled,
-            number = true,
-        )
-        Text(
-            stringResource(R.string.task_form_first_due_hint),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state.firstDueKmPassed) FirstDuePassedWarning()
+        if (!state.neverPerformed) {
+            // With a maintenance entry first due has no effect: say where the interval counts from (app#145).
+            LastServiceHint(state.lastServiceDate, state.lastServiceMileage)
+        } else {
+            FormTextField(
+                value = draft.firstDueKm,
+                onValueChange = { v -> onEdit { it.copy(firstDueKm = v) } },
+                label = stringResource(R.string.task_form_first_due_km),
+                error = if (TaskField.FIRST_DUE_KM in invalid) numberError else null,
+                enabled = enabled,
+                number = true,
+            )
+            FormTextField(
+                value = draft.firstDueMonths,
+                onValueChange = { v -> onEdit { it.copy(firstDueMonths = v) } },
+                label = stringResource(R.string.task_form_first_due_months),
+                error = if (TaskField.FIRST_DUE_MONTHS in invalid) numberError else null,
+                enabled = enabled,
+                number = true,
+            )
+            Text(
+                stringResource(R.string.task_form_first_due_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (state.editing) {
             SwitchRow(
                 label = stringResource(R.string.task_form_active),
@@ -141,19 +154,32 @@ fun TaskFormContent(
     }
 }
 
-/** Only a warning: the task can still be saved (app#140). */
+/** Asks before saving a task that would be overdue at once; it can still be saved (app#145). */
 @Composable
-private fun FirstDuePassedWarning() {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Text(
-            stringResource(R.string.task_form_first_due_passed),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(12.dp),
-        )
+private fun OverdueDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.task_form_first_due_passed_title)) },
+        text = { Text(stringResource(R.string.task_form_first_due_passed)) },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.task_form_save_anyway)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.back)) } },
+    )
+}
+
+/** When the task was done last; only what is known of it. */
+@Composable
+private fun LastServiceHint(date: LocalDate?, mileage: Int?) {
+    val locale = LocalConfiguration.current.locales[0]
+    val day = date?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(it) }
+    val km = mileage?.let { formatNumber(it) }
+    val last = when {
+        day != null && km != null -> stringResource(R.string.task_form_last_service_date_km, day, km)
+        day != null -> stringResource(R.string.task_form_last_service_date, day)
+        else -> stringResource(R.string.task_form_last_service_km, km.orEmpty())
     }
+    Text(
+        last + " " + stringResource(R.string.task_form_last_service_hint),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
