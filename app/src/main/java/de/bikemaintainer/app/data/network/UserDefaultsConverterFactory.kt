@@ -17,7 +17,9 @@ import retrofit2.Retrofit
  * Servers before the subscription (API 2.16) send users without `accessStatus` and `hasSubscription`, which the
  * generated models require – login, profile selection and `auth/me` would fail on an older (household) server. This
  * factory adds both (`FULL`, `false`) to every user in such a response before decoding, so an older server is never
- * locked. Registered before the kotlinx converter; every other type passes through to it.
+ * locked. Unknown currency and language values of a newer server are replaced too ([withKnownEnums], app#151): the
+ * app shows neither and never sends them back. Registered before the kotlinx converter; every other type passes
+ * through to it.
  */
 class UserDefaultsConverterFactory(private val json: Json) : Converter.Factory() {
     override fun responseBodyConverter(
@@ -28,7 +30,11 @@ class UserDefaultsConverterFactory(private val json: Json) : Converter.Factory()
         if (type != UserResponse::class.java && type != DeviceLoginResponse::class.java) return null
         val serializer = json.serializersModule.serializer(type)
         return Converter<ResponseBody, Any?> { body ->
-            body.use { json.decodeFromJsonElement(serializer, withUserDefaults(json.parseToJsonElement(it.string()))) }
+            body.use {
+                val user = withUserDefaults(json.parseToJsonElement(it.string()))
+                // A currency or language of a newer server must not fail login and session renewal (app#151).
+                json.decodeFromJsonElement(serializer, withKnownEnums(user, serializer.descriptor, json.serializersModule))
+            }
         }
     }
 }
