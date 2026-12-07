@@ -193,7 +193,7 @@ class ApiMaintenanceRepository(
                 MaintenanceMaterialRequest(it.name, it.quantity, it.unit, it.partNumber, it.price, it.taskId)
             },
             laborCost = current.laborCost,
-            measurements = measurements?.takeUnless { it.isEmpty }?.toRequest(),
+            measurements = updatedMeasurements(measurements, hadMeasurements = current.measurements != null),
         )
         return provider.callStored { it.logs.updateMaintenanceLog(vehicleId, logId, request) }.map { }
             .unreadableCreatedAsSaved()
@@ -205,6 +205,16 @@ class ApiMaintenanceRepository(
     private companion object {
         val LOGS = ListSerializer(MaintenanceLogResponse.serializer())
     }
+}
+
+/**
+ * The measurements of a changed log (app#148). A PUT without `measurements` keeps the stored ones, so when the entry
+ * had measurements and none are left, an empty object is sent (own target values as an empty list) to remove them.
+ */
+private fun updatedMeasurements(measurements: Measurements?, hadMeasurements: Boolean) = when {
+    measurements != null && !measurements.isEmpty -> measurements.toRequest()
+    hadMeasurements -> Measurements().toRequest()
+    else -> null
 }
 
 /** Newest first; on the same day the later recorded one first. */

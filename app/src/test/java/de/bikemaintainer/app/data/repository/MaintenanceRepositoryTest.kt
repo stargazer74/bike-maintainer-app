@@ -2,6 +2,7 @@ package de.bikemaintainer.app.data.repository
 
 import de.bikemaintainer.app.data.repository.RepositoryTestEnv.Companion.json
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.Measurements
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.domain.TaskInput
 import de.bikemaintainer.app.domain.ServerMode
@@ -186,12 +187,39 @@ class MaintenanceRepositoryTest {
         assertEquals("24200", body["mileageAtPerformed"]!!.jsonPrimitive.content)
         assertEquals(listOf("1"), body["performedTaskIds"]!!.jsonArray.map { it.jsonPrimitive.content })
         assertTrue(body["notes"] == null || body["notes"] == JsonNull)
-        assertTrue(body["measurements"] == null || body["measurements"] == JsonNull)
         val material = body["materials"]!!.jsonArray.single().jsonObject
         assertEquals("Motoröl", material["name"]!!.jsonPrimitive.content)
         assertEquals("LITER", material["unit"]!!.jsonPrimitive.content)
         assertEquals("40.5", material["price"]!!.jsonPrimitive.content)
         assertEquals("60", body["laborCost"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun removingAllMeasurementsOfALogSendsAnEmptyMeasurementsObject() {
+        // app#148: a PUT without `measurements` keeps the stored ones, so removing them all must say so.
+        val repo = setUpLogs { json(STORED_LOG) }
+        val result = runBlocking { repo.updateLog(3, 9, LocalDate.of(2026, 11, 10), 24200, setOf(1L), null, null) }
+        assertEquals(Outcome.Success(Unit), result)
+        val body = Json.parseToJsonElement(env.requests.last().body!!.utf8()).jsonObject
+        val measurements = body["measurements"]!!.jsonObject
+        assertEquals(listOf("customMeasurements"), measurements.filterValues { it != JsonNull }.keys.toList())
+        assertTrue(measurements["customMeasurements"]!!.jsonArray.isEmpty())
+    }
+
+    @Test
+    fun removingAllMeasurementsAlsoWhenTheFormPassesAnEmptySet() {
+        val repo = setUpLogs { json(STORED_LOG) }
+        runBlocking { repo.updateLog(3, 9, LocalDate.of(2026, 11, 10), 24200, setOf(1L), null, Measurements()) }
+        val body = Json.parseToJsonElement(env.requests.last().body!!.utf8()).jsonObject
+        assertTrue(body["measurements"]!!.jsonObject["customMeasurements"]!!.jsonArray.isEmpty())
+    }
+
+    @Test
+    fun aLogWithoutMeasurementsStaysWithout() {
+        val repo = setUpLogs { json(OLDER_LOG) }
+        runBlocking { repo.updateLog(3, 8, LocalDate.of(2026, 5, 2), 20000, setOf(1L), null, null) }
+        val body = Json.parseToJsonElement(env.requests.last().body!!.utf8()).jsonObject
+        assertTrue(body["measurements"] == null || body["measurements"] == JsonNull)
     }
 
     @Test
