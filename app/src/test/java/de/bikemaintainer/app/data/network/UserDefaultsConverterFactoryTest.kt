@@ -2,7 +2,9 @@ package de.bikemaintainer.app.data.network
 
 import de.bikemaintainer.app.api.infrastructure.Serializer
 import de.bikemaintainer.app.api.models.AccessStatus
+import de.bikemaintainer.app.api.models.Currency
 import de.bikemaintainer.app.api.models.DeviceLoginResponse
+import de.bikemaintainer.app.api.models.Language
 import de.bikemaintainer.app.api.models.UserResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -47,6 +49,26 @@ class UserDefaultsConverterFactoryTest {
         )
         assertEquals(AccessStatus.EXPIRED, user.accessStatus)
         assertEquals(true, user.hasSubscription)
+    }
+
+    @Test fun unknownCurrencyAndLanguageOfANewerServerDoNotFailTheUser() {
+        // app#151: the app shows neither, so a value it does not know yet must not lock the user out.
+        val newer = oldUser.replace("\"currency\":\"EUR\"", "\"currency\":\"JPY\"").replace("\"language\":\"de\"", "\"language\":\"fr\"")
+        val user = decode(UserResponse::class.java, newer)
+        assertEquals(Currency.EUR, user.currency)
+        assertEquals(Language.DE, user.language)
+        val login = decode(DeviceLoginResponse::class.java, """{"user":$newer,"deviceToken":"t"}""")
+        assertEquals(Currency.EUR, login.user.currency)
+        assertEquals(Language.DE, login.user.language)
+    }
+
+    @Test fun knownCurrencyAndLanguageStayAsTheyAre() {
+        val user = decode(
+            UserResponse::class.java,
+            oldUser.replace("\"currency\":\"EUR\"", "\"currency\":\"CHF\"").replace("\"language\":\"de\"", "\"language\":\"en\""),
+        )
+        assertEquals(Currency.CHF, user.currency)
+        assertEquals(Language.EN, user.language)
     }
 
     @Test fun otherTypesAreLeftToTheNextConverter() {

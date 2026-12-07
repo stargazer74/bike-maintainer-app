@@ -1,6 +1,7 @@
 package de.bikemaintainer.app.data.network
 
 import de.bikemaintainer.app.api.models.Currency
+import de.bikemaintainer.app.api.models.Language
 import de.bikemaintainer.app.api.models.MaintenanceLogResponse
 import de.bikemaintainer.app.api.models.MaterialUnit
 import de.bikemaintainer.app.api.models.MeasurementStatus
@@ -52,9 +53,13 @@ class UnknownEnumConverterFactory(private val json: Json) : Converter.Factory() 
             type.actualTypeArguments.singleOrNull() == MaintenanceLogResponse::class.java)
 }
 
-/** What an unknown value of each handled enum becomes, by the enum's serial name. */
+/**
+ * What an unknown value of each handled enum becomes, by the enum's serial name. Only enums the app neither shows
+ * nor sends back from a decoded answer (the status: UNKNOWN is the honest one); role and access status are not here.
+ */
 private val FALLBACKS: Map<String, String> = mapOf(
     Currency.serializer().descriptor.serialName to Currency.EUR.value,
+    Language.serializer().descriptor.serialName to Language.DE.value,
     MaterialUnit.serializer().descriptor.serialName to MaterialUnit.PIECE.value,
     MeasurementStatus.serializer().descriptor.serialName to MeasurementStatus.UNKNOWN.value,
 )

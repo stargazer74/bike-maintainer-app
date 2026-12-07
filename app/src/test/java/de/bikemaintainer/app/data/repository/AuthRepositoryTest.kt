@@ -180,6 +180,19 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun aNewerServersCurrencyAndLanguageDoNotFailTheLogin() {
+        // app#151: values this app does not know yet.
+        val newer = user.replace("\"currency\":\"EUR\"", "\"currency\":\"JPY\"").replace("\"language\":\"de\"", "\"language\":\"fr\"")
+        val repo = setUp(handler = withConfig { req ->
+            if (req.url.encodedPath == "/api/v1/auth/me") json(newer) else json("""{"user":$newer,"deviceToken":"tok"}""")
+        })
+        assertEquals(Outcome.Success(Unit), runBlocking { repo.deviceLogin(env.url, "a@b.de", "pw", "Pixel") })
+        assertEquals("tok", runBlocking { env.tokens.get() })
+        val account = runBlocking { repo.currentAccount() } as Outcome.Success
+        assertEquals(AccessStatus.TRIAL, account.value.access.status)
+    }
+
+    @Test
     fun deviceLoginFailureStoresNothing() {
         val repo = setUp(handler = withConfig { json("""{"code":"EMAIL_NOT_VERIFIED"}""", 403) })
         assertEquals(
