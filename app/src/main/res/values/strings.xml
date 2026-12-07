@@ -531,4 +531,16 @@
     <string name="custom_spec_error_limit">A vehicle has at most 50 active target values.</string>
     <string name="custom_spec_error_limit_reached">This vehicle has the most active target values already.</string>
     <string name="error_custom_spec_not_found">This target value no longer exists.</string>
+    <string name="log_book_title">Maintenance log</string>
+    <string name="log_book_show_all">Show all (%1$d)</string>
+    <string name="log_book_entry">%1$s · %2$s</string>
+    <string name="log_edit_title">Edit maintenance</string>
+    <string name="log_edit_gone">The entry was deleted in the web app.</string>
+    <string name="log_edit_offline">Editing needs a connection.</string>
+    <string name="log_delete">Delete maintenance</string>
+    <string name="log_delete_confirm">Delete</string>
+    <string name="log_delete_title">Delete maintenance?</string>
+    <string name="log_delete_text">The entry is deleted together with its measured values.</string>
+    <string name="log_changed">Maintenance changed.</string>
+    <string name="log_deleted">Maintenance deleted.</string>
 </resources>

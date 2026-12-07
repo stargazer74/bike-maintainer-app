@@ -59,6 +59,12 @@ enum class LogResult {
 
     /** An entry of the queue was edited and is sent again (app#70). */
     UPDATED,
+
+    /** An entry of the log book was changed (app#141). */
+    CHANGED,
+
+    /** An entry of the log book was deleted (app#141). */
+    DELETED,
 }
 
 sealed interface LogError {
@@ -101,6 +107,10 @@ data class LogMaintenanceUiState(
     val pendingGone: Boolean = false,
     /** The form edits an entry of the queue instead of recording a new maintenance. */
     val editingPending: Boolean = false,
+    /** The form changes an entry of the log book (app#141): online only, it can be deleted. */
+    val editingLog: Boolean = false,
+    /** The entry of the log book to change is gone (deleted in the web app meanwhile). */
+    val logGone: Boolean = false,
 ) {
     /** No edits and no save: a save is running or the log is already saved. */
     val locked: Boolean get() = saving || finished
@@ -121,12 +131,14 @@ class LogMaintenanceViewModel(
     /** Set to edit this entry of the queue instead of recording a new maintenance (app#70). */
     private val pendingId: String? = null,
     private val pending: PendingRepository = PendingRepository(),
+    /** Set to change this entry of the log book instead of recording a new maintenance (app#141). */
+    private val logId: Long? = null,
 ) : ViewModel() {
     /** The latest selectable day. */
     val latestDate: LocalDate get() = today()
 
     private val _state = MutableStateFlow(
-        LogMaintenanceUiState(date = today(), editingPending = pendingId != null).let { initial ->
+        LogMaintenanceUiState(date = today(), editingPending = pendingId != null, editingLog = logId != null).let { initial ->
             val result = savedState.get<String>(KEY_RESULT)?.let { name -> LogResult.entries.firstOrNull { it.name == name } }
             // Restored after the log was saved: hand the result on again instead of offering a second save.
             if (result == null) initial else initial.copy(done = result, finished = true)
@@ -166,12 +178,24 @@ class LogMaintenanceViewModel(
 
     fun retryLoad() {
         val s = _state.value
-        if (loading || s.vehicle != null || s.loadError?.isNotFound() == true || s.pendingGone) return
+        if (loading || s.vehicle != null || s.loadError?.isNotFound() == true || s.pendingGone || s.logGone) return
         loading = true
         _state.update { it.copy(loadError = null) }
         viewModelScope.launch {
             try {
-                when (val result = fetchForm()) {
+                val stored = when (val result = logId?.let { maintenance.log(vehicleId, it) }) {
+                    null -> null
+                    is Outcome.Failure -> {
+                        if (result.error.isNotFound()) {
+                            _state.update { it.copy(logGone = true) }
+                        } else {
+                            _state.update { it.copy(loadError = result.error) }
+                        }
+                        return@launch
+                    }
+                    is Outcome.Success -> result.value
+                }
+                when (val result = fetchForm(keep = stored?.taskIds.orEmpty())) {
                     is Outcome.Failure -> _state.update { it.copy(loadError = result.error) }
                     is Outcome.Success -> {
                         val (vehicle, tasks) = result.value
@@ -201,6 +225,17 @@ class LogMaintenanceViewModel(
                                     notes = savedState.get<String>(KEY_NOTES).orEmpty(),
                                     measurements = restoreMeasurements(),
                                     removedTasks = removed,
+                                )
+                            } else if (stored != null) {
+                                // The entry as it is on the server; its tasks deleted meanwhile drop out.
+                                it.copy(
+                                    vehicle = vehicle,
+                                    tasks = tasks,
+                                    selected = stored.taskIds intersect ids,
+                                    mileageInput = stored.mileage.toString(),
+                                    date = stored.performedAt,
+                                    notes = stored.notes.orEmpty(),
+                                    measurements = stored.measurements?.toDrafts(decimalSeparator) ?: MeasurementDrafts(),
                                 )
                             } else if (queued != null) {
                                 // The queued entry as it was recorded; deleted tasks are dropped and named.
@@ -360,6 +395,10 @@ class LogMaintenanceViewModel(
                     replacePending(pendingId, s, km)
                     return
                 }
+                if (logId != null) {
+                    changeLog(logId, s, km)
+                    return
+                }
                 viewModelScope.launch {
                     val result = maintenance.logMaintenance(
                         vehicleId,
@@ -384,6 +423,55 @@ class LogMaintenanceViewModel(
                 }
             }
         }
+    }
+
+    /** Changes the entry of the log book (app#141); online only, a failure keeps the input. */
+    private fun changeLog(id: Long, s: LogMaintenanceUiState, km: Int) {
+        viewModelScope.launch {
+            val result = maintenance.updateLog(
+                vehicleId,
+                id,
+                s.date,
+                km,
+                s.selected,
+                s.notes.ifBlank { null },
+                s.measurements.toMeasurements().takeUnless { it.isEmpty },
+            )
+            when {
+                result is Outcome.Success -> finish(LogResult.CHANGED)
+                result is Outcome.Failure && result.error.isNotFound() -> onLogGone()
+                else -> onSaveFailed((result as Outcome.Failure).error)
+            }
+        }
+    }
+
+    /** Deletes the entry of the log book (app#141); one that is gone already counts as deleted. */
+    fun delete() {
+        val id = logId ?: return
+        val s = _state.value
+        if (s.vehicle == null || s.locked) return
+        _state.update { it.copy(saving = true, error = null) }
+        viewModelScope.launch {
+            when (val result = maintenance.deleteLog(vehicleId, id)) {
+                is Outcome.Success -> finish(LogResult.DELETED)
+                is Outcome.Failure -> if (result.error.isNotFound()) {
+                    finish(LogResult.DELETED)
+                } else {
+                    if (result.error.isSubscriptionRequired()) accessSource.subscriptionRequired()
+                    _state.update { it.copy(saving = false, error = LogError.Save(result.error)) }
+                }
+            }
+        }
+    }
+
+    private fun finish(result: LogResult) {
+        savedState[KEY_RESULT] = result.name
+        shimJob?.cancel()
+        _state.update { it.copy(saving = false, finished = true, done = result) }
+    }
+
+    private fun onLogGone() = _state.update {
+        it.copy(vehicle = null, tasks = emptyList(), saving = false, error = null, logGone = true)
     }
 
     /**
@@ -429,7 +517,7 @@ class LogMaintenanceViewModel(
             // Rejected input is often a task deleted in the web app meanwhile: reload the tasks (still locked), keep
             // the input and drop selected tasks that no longer exist.
             error is AppError.Http && error.status == 400 -> {
-                when (val reload = fetchForm()) {
+                when (val reload = fetchForm(keep = _state.value.selected)) {
                     is Outcome.Failure -> if (reload.error.isNotFound()) {
                         showNotFound()
                         return
@@ -451,7 +539,11 @@ class LogMaintenanceViewModel(
         it.copy(vehicle = null, tasks = emptyList(), loadError = AppError.NotFound, saving = false, error = null)
     }
 
-    private suspend fun fetchForm(): Outcome<Pair<Vehicle, List<MaintenanceTask>>> = coroutineScope {
+    /**
+     * Vehicle and the tasks to offer: the active ones, plus switched-off ones in [keep] (tasks of the entry being
+     * changed, app#141 – leaving them out would drop them from the entry on save).
+     */
+    private suspend fun fetchForm(keep: Set<Long> = emptySet()): Outcome<Pair<Vehicle, List<MaintenanceTask>>> = coroutineScope {
         val v = async { vehicles.vehicle(vehicleId) }
         val t = async { maintenance.tasks(vehicleId) }
         val vehicle = v.await()
@@ -459,7 +551,11 @@ class LogMaintenanceViewModel(
         when {
             vehicle is Outcome.Failure -> vehicle
             tasks is Outcome.Failure -> tasks
-            else -> Outcome.Success((vehicle as Outcome.Success).value to (tasks as Outcome.Success).value.forDisplay())
+            else -> {
+                val all = (tasks as Outcome.Success).value
+                val kept = all.filter { !it.active && it.id in keep }
+                Outcome.Success((vehicle as Outcome.Success).value to all.forDisplay() + kept)
+            }
         }
     }
 

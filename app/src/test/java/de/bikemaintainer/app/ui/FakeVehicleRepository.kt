@@ -2,6 +2,7 @@ package de.bikemaintainer.app.ui
 
 import de.bikemaintainer.app.data.repository.MaintenanceRepository
 import de.bikemaintainer.app.data.repository.VehicleRepository
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.Measurements
 import de.bikemaintainer.app.domain.Outcome
@@ -177,5 +178,49 @@ class FakeMaintenanceRepository : MaintenanceRepository {
     override suspend fun updateTask(vehicleId: Long, taskId: Long, input: TaskInput): Outcome<MaintenanceTask> {
         updateTaskCalls += Triple(vehicleId, taskId, input)
         return updateTaskResult ?: error("updateTaskResult not set")
+    }
+
+    var logsResult: Outcome<List<MaintenanceLog>> = Outcome.Success(emptyList())
+    val logsCalls = mutableListOf<Long>()
+    var storedLogs: Snapshot<List<MaintenanceLog>>? = null
+
+    override suspend fun logs(vehicleId: Long): Outcome<List<MaintenanceLog>> {
+        logsCalls += vehicleId
+        return logsResult
+    }
+
+    override suspend fun storedLogs(vehicleId: Long) = storedLogs
+
+    var singleLogResult: Outcome<MaintenanceLog>? = null
+
+    override suspend fun log(vehicleId: Long, logId: Long): Outcome<MaintenanceLog> =
+        singleLogResult ?: error("singleLogResult not set")
+
+    data class UpdateLogCall(val logId: Long, val call: LogCall)
+
+    var updateLogResult: Outcome<Unit> = Outcome.Success(Unit)
+    var updateLogGate: CompletableDeferred<Unit>? = null
+    val updateLogCalls = mutableListOf<UpdateLogCall>()
+
+    override suspend fun updateLog(
+        vehicleId: Long,
+        logId: Long,
+        performedAt: LocalDate,
+        mileage: Int,
+        taskIds: Set<Long>,
+        notes: String?,
+        measurements: Measurements?,
+    ): Outcome<Unit> {
+        updateLogCalls += UpdateLogCall(logId, LogCall(vehicleId, performedAt, mileage, taskIds, notes, measurements))
+        updateLogGate?.await()
+        return updateLogResult
+    }
+
+    var deleteLogResult: Outcome<Unit> = Outcome.Success(Unit)
+    val deleteLogCalls = mutableListOf<Pair<Long, Long>>()
+
+    override suspend fun deleteLog(vehicleId: Long, logId: Long): Outcome<Unit> {
+        deleteLogCalls += vehicleId to logId
+        return deleteLogResult
     }
 }

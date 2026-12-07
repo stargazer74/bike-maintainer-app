@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 // A tall phone, so most screens fit without scrolling; lazy lists are scrolled by the steps.
-@Config(qualifiers = "de-w411dp-h1400dp")
+@Config(qualifiers = "de-w411dp-h2000dp")
 class CucumberTest(@Suppress("unused") private val name: String, private val location: String) {
     // Effects queued on the main thread as in the app: after the repositories' IO they resume there. The default
     // (unconfined) dispatcher would continue on the IO thread, where Navigation refuses to run.

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import de.bikemaintainer.app.domain.Access
 import de.bikemaintainer.app.domain.AccessStatus
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import androidx.compose.ui.test.onAllNodesWithText
 import de.bikemaintainer.app.domain.Outcome
@@ -32,6 +33,7 @@ import de.bikemaintainer.app.ui.logmaintenance.LogResult
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -414,5 +416,60 @@ class VehicleScreenTest {
         assertEquals(listOf("f"), discarded)
         // A waiting entry offers no buttons: two entries need a decision, so there are two discard buttons.
         compose.onAllNodesWithText("Verwerfen").assertCountEquals(2)
+    }
+
+    private fun scrollTo(text: String) {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
+        compose.onNodeWithText(text).assertExists()
+    }
+
+    private fun logs(count: Int) = (1..count).map { n ->
+        MaintenanceLog(n.toLong(), LocalDate.of(2026, 11, 30 - n), 13000 - n * 100, setOf(1L), null, null)
+    }
+
+    @Test fun theLogBookShowsTheNewestFiveAndMoreOnRequest() {
+        val opened = mutableListOf<Long>()
+        compose.setContent {
+            VehicleContent(
+                state = VehicleUiState(vehicle = vehicle, tasks = listOf(task(1, "Ölwechsel", TaskStatus.OK)), logs = logs(7)),
+                onBack = {},
+                onRefresh = {},
+                onRetry = {},
+                actions = noActions.copy(onEditLog = { opened += it }),
+            )
+        }
+        scrollTo("Wartungsbuch")
+        scrollTo("29.11.2026 · 12.900 km")
+        scrollTo("25.11.2026 · 12.500 km")
+        compose.onNodeWithText("24.11.2026 · 12.400 km").assertDoesNotExist()
+
+        scrollTo("Alle anzeigen (7)")
+        compose.onNodeWithText("Alle anzeigen (7)").performClick()
+        scrollTo("23.11.2026 · 12.300 km")
+        compose.onNodeWithText("23.11.2026 · 12.300 km").performClick()
+        assertEquals(listOf(7L), opened)
+        scrollTo("29.11.2026 · 12.900 km")
+        compose.onAllNodesWithText("Ölwechsel", useUnmergedTree = true).fetchSemanticsNodes().size.let { assertTrue(it >= 2) }
+    }
+
+    @Test fun aReadOnlyAccountCannotOpenALogBookEntry() {
+        val opened = mutableListOf<Long>()
+        compose.setContent {
+            VehicleContent(
+                state = VehicleUiState(vehicle = vehicle, logs = logs(1), access = Access(AccessStatus.EXPIRED)),
+                onBack = {},
+                onRefresh = {},
+                onRetry = {},
+                actions = noActions.copy(onEditLog = { opened += it }),
+            )
+        }
+        scrollTo("29.11.2026 · 12.900 km")
+        compose.onNodeWithText("29.11.2026 · 12.900 km").performClick()
+        assertEquals(emptyList<Long>(), opened)
+    }
+
+    @Test fun anEmptyLogBookIsNotShown() {
+        show(VehicleUiState(vehicle = vehicle, logs = emptyList()))
+        compose.onNodeWithText("Wartungsbuch").assertDoesNotExist()
     }
 }

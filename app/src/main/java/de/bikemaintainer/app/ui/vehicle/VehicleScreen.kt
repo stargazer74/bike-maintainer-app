@@ -99,6 +99,8 @@ fun VehicleScreen(
     deleteRequested: StateFlow<Boolean> = MutableStateFlow(false),
     /** Opens the form for a queued maintenance (app#70). */
     onEditPendingLog: (String) -> Unit = {},
+    /** Opens the form for an entry of the log book (app#141). */
+    onEditLog: (Long) -> Unit = {},
     onDeleteRequestConsumed: () -> Unit = {},
     /** Opens the camera for the odometer (app#40); the value comes back via [odometerResult]. */
     onScanOdometer: () -> Unit = {},
@@ -141,6 +143,8 @@ fun VehicleScreen(
     val saved = stringResource(R.string.log_saved)
     val queued = stringResource(R.string.log_queued)
     val updated = stringResource(R.string.pending_edit_saved)
+    val changed = stringResource(R.string.log_changed)
+    val deleted = stringResource(R.string.log_deleted)
     val mileageQueued = stringResource(R.string.mileage_queued)
     // Resolved up front like the others: the numbers fill the sentence "n übernommen, m schon vorhanden".
     val appliedResult = parseTemplateResult(applied)
@@ -161,6 +165,8 @@ fun VehicleScreen(
             LogResult.SAVED.name -> saved to SnackbarDuration.Short
             LogResult.QUEUED.name -> queued to SnackbarDuration.Long
             LogResult.UPDATED.name -> updated to SnackbarDuration.Short
+            LogResult.CHANGED.name -> changed to SnackbarDuration.Short
+            LogResult.DELETED.name -> deleted to SnackbarDuration.Short
             else -> return@LaunchedEffect
         }
         // Consume first (the effect restarts when the value changes, so the snackbar runs in its own scope):
@@ -193,6 +199,7 @@ fun VehicleScreen(
             onApplyTemplate = onApplyTemplate,
             onManageCustom = onManageCustom,
             onEditTask = onEditTask,
+            onEditLog = onEditLog,
             onSendPendingAnyway = viewModel::sendPendingAnyway,
             onDiscardPending = viewModel::discardPending,
             onEditPending = { item ->
@@ -221,6 +228,8 @@ data class VehicleActions(
     val onDiscardPending: (String) -> Unit = {},
     /** A maintenance opens the form, a mileage the mileage dialog (app#70). */
     val onEditPending: (PendingItem) -> Unit = {},
+    /** Opens an entry of the log book to change or delete it (app#141). */
+    val onEditLog: (Long) -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -319,6 +328,11 @@ fun VehicleContent(
                             item(key = "measurements") { LatestMeasurementsCard(context) }
                             item(key = "specification") {
                                 SpecificationCard(context.specification, context.activeCustom)
+                            }
+                        }
+                        state.logs?.takeIf { it.isNotEmpty() }?.let { logs ->
+                            item(key = "log-book") {
+                                LogBookSection(logs, state.tasks + state.inactiveTasks, if (state.canRecord) actions.onEditLog else null)
                             }
                         }
                         if (state.inactiveTasks.isNotEmpty()) {

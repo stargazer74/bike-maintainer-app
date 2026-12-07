@@ -22,6 +22,8 @@ import de.bikemaintainer.app.api.models.LatestMeasurementsResponse
 import de.bikemaintainer.app.api.models.LatestMeasurementsResponseSources
 import de.bikemaintainer.app.api.models.MaintenanceLogRequest
 import de.bikemaintainer.app.api.models.MaintenanceLogResponse
+import de.bikemaintainer.app.api.models.BrakeMeasurementRequest
+import de.bikemaintainer.app.api.models.MaintenanceMaterialResponse
 import de.bikemaintainer.app.api.models.MaintenanceMeasurementsRequest
 import de.bikemaintainer.app.api.models.MaintenanceMeasurementsResponse
 import de.bikemaintainer.app.api.models.MaintenanceTaskRequest
@@ -376,6 +378,19 @@ class FakeBackend(
             sub == listOf("maintenance-logs") && method == "GET" ->
                 ok(ListSerializer(MaintenanceLogResponse.serializer()), logs.filter { it.vehicleId == vehicleId })
             sub == listOf("maintenance-logs") && method == "POST" -> createLog(vehicle, body(request, MaintenanceLogRequest.serializer()))
+            sub.size == 2 && sub[0] == "maintenance-logs" -> {
+                val log = logs.firstOrNull { it.id == sub[1].toLongOrNull() && it.vehicleId == vehicleId }
+                    ?: return error(404, "NOT_FOUND")
+                when (method) {
+                    "GET" -> ok(MaintenanceLogResponse.serializer(), log)
+                    "PUT" -> updateLog(vehicle, log, body(request, MaintenanceLogRequest.serializer()))
+                    "DELETE" -> {
+                        logs.remove(log)
+                        empty(204)
+                    }
+                    else -> unknown(request)
+                }
+            }
             sub == listOf("template") && method == "POST" -> applyTemplate(vehicle, body(request, ApplyTemplateRequest.serializer()))
             // Like the server: CUSTOM as long as the vehicle has an active own target value.
             sub == listOf("worksheets") && method == "GET" -> ok(
@@ -443,8 +458,30 @@ class FakeBackend(
     private fun createLog(vehicle: VehicleResponse, log: MaintenanceLogRequest): MockResponse {
         val taskIds = log.performedTaskIds.orEmpty()
         if (taskIds.any { tasks[it]?.vehicleId != vehicle.id }) return error(400, "VALIDATION_FAILED")
-        val response = MaintenanceLogResponse(
-            id = id(),
+        val response = logResponse(id(), vehicle, log) ?: return error(400, "VALIDATION_FAILED")
+        logs += response
+        taskIds.forEach { id -> tasks[id]?.let { tasks[id] = it.copy(lastServiceMileage = log.mileageAtPerformed, lastServiceDate = log.performedAt) } }
+        // Like the server since backend#90: a log above the vehicle's mileage raises it, a lower one changes nothing.
+        if (log.mileageAtPerformed > vehicle.currentMileage) vehicles[vehicle.id] = vehicle.copy(currentMileage = log.mileageAtPerformed)
+        return ok(MaintenanceLogResponse.serializer(), response, code = 201)
+    }
+
+    /** Simplified: replaces the log (materials and labour cost as sent), the tasks' last service stays as it was. */
+    private fun updateLog(vehicle: VehicleResponse, old: MaintenanceLogResponse, log: MaintenanceLogRequest): MockResponse {
+        if (log.performedTaskIds.orEmpty().any { tasks[it]?.vehicleId != vehicle.id }) return error(400, "VALIDATION_FAILED")
+        val response = logResponse(old.id, vehicle, log) ?: return error(400, "VALIDATION_FAILED")
+        logs[logs.indexOf(old)] = response.copy(
+            materials = log.materials.orEmpty().map { MaintenanceMaterialResponse(it.name, it.quantity, it.unit, it.partNumber, it.price, it.taskId) },
+            laborCost = log.laborCost,
+        )
+        return ok(MaintenanceLogResponse.serializer(), response)
+    }
+
+    /** The stored form of [log]; null if it names an own target value that does not exist. */
+    private fun logResponse(id: Long, vehicle: VehicleResponse, log: MaintenanceLogRequest): MaintenanceLogResponse? {
+        val taskIds = log.performedTaskIds.orEmpty()
+        return MaintenanceLogResponse(
+            id = id,
             vehicleId = vehicle.id,
             performedAt = log.performedAt,
             mileageAtPerformed = log.mileageAtPerformed,
@@ -457,7 +494,7 @@ class FakeBackend(
             measurements = log.measurements?.let { m ->
                 MaintenanceMeasurementsResponse(
                     customMeasurements = m.customMeasurements?.map { value ->
-                        customMeasurement(customSpecifications[value.customSpecificationId] ?: return error(400, "VALIDATION_FAILED"), value.`value`)
+                        customMeasurement(customSpecifications[value.customSpecificationId] ?: return null, value.`value`)
                     }?.ifEmpty { null },
                     brakes = m.brakes?.let {
                         BrakeMeasurementResponse(
@@ -469,12 +506,24 @@ class FakeBackend(
                 )
             },
         )
-        logs += response
-        taskIds.forEach { id -> tasks[id]?.let { tasks[id] = it.copy(lastServiceMileage = log.mileageAtPerformed, lastServiceDate = log.performedAt) } }
-        // Like the server since backend#90: a log above the vehicle's mileage raises it, a lower one changes nothing.
-        if (log.mileageAtPerformed > vehicle.currentMileage) vehicles[vehicle.id] = vehicle.copy(currentMileage = log.mileageAtPerformed)
-        return ok(MaintenanceLogResponse.serializer(), response, code = 201)
     }
+
+    /** A maintenance log of [vehicleId] in the past, with [laborCost] the app does not show (app#141). */
+    fun addLog(vehicleId: Long, date: LocalDate, km: Int, taskIds: List<Long>, padFront: BigDecimal? = null, laborCost: BigDecimal? = null) =
+        synchronized(this) {
+            createLog(
+                vehicles.getValue(vehicleId),
+                MaintenanceLogRequest(
+                    performedAt = date,
+                    mileageAtPerformed = km,
+                    performedTaskIds = taskIds.toSet(),
+                    measurements = padFront?.let { MaintenanceMeasurementsRequest(brakes = BrakeMeasurementRequest(padFront = it)) },
+                ),
+            )
+            logs[logs.lastIndex] = logs.last().copy(laborCost = laborCost)
+        }
+
+    fun removeLog(km: Int) = synchronized(this) { logs.removeAll { it.mileageAtPerformed == km } }
 
     private fun latestOf(vehicleId: Long): LatestMeasurementsResponse {
         val withBrakes = logs.lastOrNull { it.vehicleId == vehicleId && it.measurements?.brakes != null }

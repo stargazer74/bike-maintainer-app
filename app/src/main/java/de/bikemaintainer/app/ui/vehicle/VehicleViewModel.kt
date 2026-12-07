@@ -9,6 +9,7 @@ import de.bikemaintainer.app.data.repository.VehicleRepository
 import de.bikemaintainer.app.domain.Access
 import de.bikemaintainer.app.domain.AccessSource
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.MeasurementContext
 import de.bikemaintainer.app.domain.Outcome
@@ -64,6 +65,8 @@ data class VehicleUiState(
     val pending: List<PendingItem> = emptyList(),
     /** One-time message: the mileage was kept on the device (no connection). */
     val mileageQueued: Boolean = false,
+    /** The log book, newest first (app#141); `null` until loaded. A failure only hides it. */
+    val logs: List<MaintenanceLog>? = null,
 ) {
     /** Mileage, logs and tasks can be recorded: write access and no delete running. */
     val canRecord: Boolean get() = access.canWrite && !deleting && !deleted
@@ -82,7 +85,7 @@ sealed interface MileageError {
 class VehicleViewModel(
     private val vehicleId: Long,
     private val vehicles: VehicleRepository,
-    maintenance: MaintenanceRepository,
+    private val maintenance: MaintenanceRepository,
     private val measurementRepository: MeasurementRepository,
     private val accessSource: AccessSource = AccessSource.Unrestricted,
     private val pending: PendingRepository = PendingRepository(),
@@ -99,24 +102,31 @@ class VehicleViewModel(
         stored = {
             val vehicle = vehicles.storedVehicle(vehicleId)
             val tasks = maintenance.storedTasks(vehicleId)
-            if (vehicle == null || tasks == null) null else Snapshot(vehicle.value to tasks.value, minOf(vehicle.asOf, tasks.asOf))
+            val logs = maintenance.storedLogs(vehicleId)?.value
+            if (vehicle == null || tasks == null) null else Snapshot(Loaded(vehicle.value, tasks.value, logs), minOf(vehicle.asOf, tasks.asOf))
         },
     ) {
         coroutineScope {
             val v = async { vehicles.vehicle(vehicleId) }
             val t = async { maintenance.tasks(vehicleId) }
+            // Loaded together with the vehicle, so the page does not move when it arrives; a failure only hides it.
+            val l = async { maintenance.logs(vehicleId) }
             val vehicle = v.await()
             val tasks = t.await()
+            val logs = (l.await() as? Outcome.Success)?.value
             when {
                 vehicle is Outcome.Failure -> vehicle
                 tasks is Outcome.Failure -> tasks
                 else -> Outcome.Success(
-                    (vehicle as Outcome.Success).value to (tasks as Outcome.Success).value,
+                    Loaded((vehicle as Outcome.Success).value, (tasks as Outcome.Success).value, logs),
                     olderOf(vehicle.asOf, tasks.asOf),
                 )
             }
         }
     }
+
+    /** What the page shows; [logs] is `null` if the log book could not be loaded (app#141). */
+    private data class Loaded(val vehicle: Vehicle, val tasks: List<MaintenanceTask>, val logs: List<MaintenanceLog>?)
 
     init {
         viewModelScope.launch {
@@ -130,9 +140,9 @@ class VehicleViewModel(
                 }
                 _state.update {
                     VehicleUiState(
-                        vehicle = l.data?.first,
-                        tasks = l.data?.second.orEmpty().forDisplay(),
-                        inactiveTasks = l.data?.second.orEmpty().inactiveForDisplay(),
+                        vehicle = l.data?.vehicle,
+                        tasks = l.data?.tasks.orEmpty().forDisplay(),
+                        inactiveTasks = l.data?.tasks.orEmpty().inactiveForDisplay(),
                         refreshing = l.refreshing,
                         error = l.error,
                         asOf = l.asOf,
@@ -146,6 +156,7 @@ class VehicleViewModel(
                         deleted = it.deleted,
                         pending = it.pending,
                         mileageQueued = it.mileageQueued,
+                        logs = l.data?.logs,
                     )
                 }
             }
@@ -191,7 +202,7 @@ class VehicleViewModel(
      */
     fun editPendingMileage(id: String) {
         if (!_state.value.canRecord) return
-        val vehicle = loader.state.value.data?.first ?: return
+        val vehicle = loader.state.value.data?.vehicle ?: return
         replacingMileage = id
         _state.update { it.copy(mileageDialog = MileageDialogState(currentMileage(vehicle).toString())) }
     }
@@ -227,7 +238,7 @@ class VehicleViewModel(
     fun openMileageDialog() {
         if (!_state.value.canRecord) return
         replacingMileage = null
-        val vehicle = loader.state.value.data?.first ?: return
+        val vehicle = loader.state.value.data?.vehicle ?: return
         _state.update { it.copy(mileageDialog = MileageDialogState(currentMileage(vehicle).toString())) }
     }
 
@@ -251,7 +262,7 @@ class VehicleViewModel(
     fun saveMileage() {
         val dialog = _state.value.mileageDialog ?: return
         if (dialog.saving) return
-        val vehicle = loader.state.value.data?.first ?: return
+        val vehicle = loader.state.value.data?.vehicle ?: return
         val km = parseMileage(dialog.input)
         // A higher mileage waiting to be sent counts as the current one: a lower value would be refused later.
         val current = currentMileage(vehicle)
