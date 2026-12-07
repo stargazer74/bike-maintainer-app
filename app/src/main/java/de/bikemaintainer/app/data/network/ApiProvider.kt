@@ -39,6 +39,8 @@ class ApiProvider(
         val vehicles: VehiclesApi,
         val tasks: MaintenanceTasksApi,
         val logs: MaintenanceLogsApi,
+        /** The logs as the server's JSON, for changing one without losing what the app does not know (app#149). */
+        val rawLogs: RawLogsApi,
         val measurements: MeasurementsApi,
         val worksheets: WorksheetsApi,
         val worksheetTemplates: WorksheetTemplatesApi,
@@ -95,6 +97,7 @@ class ApiProvider(
             vehicles = retrofit.create(VehiclesApi::class.java),
             tasks = retrofit.create(MaintenanceTasksApi::class.java),
             logs = retrofit.create(MaintenanceLogsApi::class.java),
+            rawLogs = retrofit.create(RawLogsApi::class.java),
             measurements = retrofit.create(MeasurementsApi::class.java),
             worksheets = retrofit.create(WorksheetsApi::class.java),
             worksheetTemplates = retrofit.create(WorksheetTemplatesApi::class.java),
@@ -110,6 +113,8 @@ class ApiProvider(
         .client(client)
         // Before the kotlinx converter: users of older servers get the access fields they lack.
         .addConverterFactory(UserDefaultsConverterFactory(Serializer.kotlinxSerializationJson))
+        // Also before it: maintenance logs of a newer server with enum values this app does not know (app#149).
+        .addConverterFactory(UnknownEnumConverterFactory(Serializer.kotlinxSerializationJson))
         .addConverterFactory(Serializer.kotlinxSerializationJson.asConverterFactory("application/json".toMediaType()))
         .build()
 

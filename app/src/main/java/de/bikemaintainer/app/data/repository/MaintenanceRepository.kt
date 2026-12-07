@@ -1,5 +1,6 @@
 package de.bikemaintainer.app.data.repository
 
+import de.bikemaintainer.app.api.infrastructure.Serializer
 import de.bikemaintainer.app.api.models.MaintenanceLogRequest
 import de.bikemaintainer.app.api.models.MaintenanceLogResponse
 import de.bikemaintainer.app.api.models.MaintenanceMaterialRequest
@@ -19,6 +20,11 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** Maintenance tasks and logs; implemented by [ApiMaintenanceRepository], faked in UI tests. */
 interface MaintenanceRepository {
@@ -178,24 +184,24 @@ class ApiMaintenanceRepository(
         notes: String?,
         measurements: Measurements?,
     ): Outcome<Unit> {
-        // PUT replaces the whole entry: what the app does not show comes from the server's current version.
-        val current = when (val result = provider.callStored { it.logs.getMaintenanceLog(vehicleId, logId) }) {
+        // PUT replaces the whole entry: what the app does not show comes from the server's current version, as the
+        // server's own JSON, so values a newer server knows and this app does not are kept (app#149).
+        val current = when (val result = provider.callStored { it.rawLogs.getMaintenanceLog(vehicleId, logId) }) {
             is Outcome.Failure -> return result
             is Outcome.Success -> result.value
         }
-        val request = MaintenanceLogRequest(
-            clientEntryId = current.clientEntryId,
+        val shown = MaintenanceLogRequest(
             performedAt = performedAt,
             mileageAtPerformed = mileage,
             notes = notes?.trim()?.takeIf { it.isNotEmpty() },
             performedTaskIds = taskIds,
-            materials = current.materials.map {
-                MaintenanceMaterialRequest(it.name, it.quantity, it.unit, it.partNumber, it.price, it.taskId)
-            },
-            laborCost = current.laborCost,
-            measurements = updatedMeasurements(measurements, hadMeasurements = current.measurements != null),
+            measurements = updatedMeasurements(measurements, hadMeasurements = current["measurements"].let { it != null && it != JsonNull }),
         )
-        return provider.callStored { it.logs.updateMaintenanceLog(vehicleId, logId, request) }.map { }
+        val request = JsonObject(
+            Serializer.kotlinxSerializationJson.encodeToJsonElement(MaintenanceLogRequest.serializer(), shown).jsonObject +
+                keptFrom(current),
+        )
+        return provider.callStored { it.rawLogs.updateMaintenanceLog(vehicleId, logId, request) }.map { }
             .unreadableCreatedAsSaved()
     }
 
@@ -215,6 +221,19 @@ private fun updatedMeasurements(measurements: Measurements?, hadMeasurements: Bo
     measurements != null && !measurements.isEmpty -> measurements.toRequest()
     hadMeasurements -> Measurements().toRequest()
     else -> null
+}
+
+/** The material fields a request takes; the response has the same names plus computed ones. */
+private val MATERIAL_FIELDS: Set<String> = MaintenanceMaterialRequest.serializer().descriptor.let { d ->
+    (0 until d.elementsCount).map { d.getElementName(it) }.toSet()
+}
+
+/** What a changed log keeps from the server's [current] JSON unchanged: client entry id, materials, labour cost. */
+private fun keptFrom(current: JsonObject): Map<String, JsonElement> = buildMap {
+    current["clientEntryId"]?.let { put("clientEntryId", it) }
+    val materials = (current["materials"] as? JsonArray).orEmpty()
+    put("materials", JsonArray(materials.map { JsonObject(it.jsonObject.filterKeys { key -> key in MATERIAL_FIELDS }) }))
+    current["laborCost"]?.let { put("laborCost", it) }
 }
 
 /** Newest first; on the same day the later recorded one first. */
