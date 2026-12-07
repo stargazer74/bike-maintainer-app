@@ -81,7 +81,7 @@ class VehicleScreenTest {
         compose.onNodeWithText("12.345 km").assertExists()
         compose.onNodeWithText("Honda CRF1100 • Baujahr 2020").assertExists()
         compose.onNodeWithText("Überfällig um 350 km").assertExists()
-        compose.onNodeWithText("Erstfällig in 1 Tag").assertExists()
+        compose.onNodeWithText("Erstmals fällig in 1 Tag").assertExists()
         compose.onNodeWithText("Fällig in 12 Tagen").assertExists()
     }
 

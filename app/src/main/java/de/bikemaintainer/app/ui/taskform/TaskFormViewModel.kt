@@ -3,6 +3,7 @@ package de.bikemaintainer.app.ui.taskform
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.bikemaintainer.app.data.repository.MaintenanceRepository
+import de.bikemaintainer.app.data.repository.VehicleRepository
 import de.bikemaintainer.app.domain.AccessSource
 import de.bikemaintainer.app.domain.AppError
 import de.bikemaintainer.app.domain.Outcome
@@ -24,7 +25,14 @@ data class TaskFormUiState(
     val saveError: AppError? = null,
     /** The task is saved; the screen leaves once. */
     val saved: Boolean = false,
-)
+    /** Mileage of the vehicle, `null` while unknown (then there is no warning). */
+    val currentMileage: Int? = null,
+    /** The task has no maintenance entry yet, so its first due values are what counts. */
+    val neverPerformed: Boolean = true,
+) {
+    /** Warn that the task would be overdue at once (app#140). */
+    val firstDueKmPassed: Boolean get() = draft?.firstDueKmPassed(currentMileage, neverPerformed) == true
+}
 
 /** Creates a maintenance task of [vehicleId] ([taskId] `null`) or edits one, including switching it on or off. */
 class TaskFormViewModel(
@@ -32,12 +40,22 @@ class TaskFormViewModel(
     private val taskId: Long?,
     private val maintenance: MaintenanceRepository,
     private val accessSource: AccessSource = AccessSource.Unrestricted,
+    private val vehicles: VehicleRepository? = null,
 ) : ViewModel() {
     private val _state = MutableStateFlow(TaskFormUiState(editing = taskId != null, draft = if (taskId == null) TaskDraft() else null))
     val state: StateFlow<TaskFormUiState> = _state.asStateFlow()
 
     init {
         if (taskId != null) load(taskId)
+        loadMileage()
+    }
+
+    private fun loadMileage() {
+        val repository = vehicles ?: return
+        viewModelScope.launch {
+            val result = repository.vehicle(vehicleId)
+            if (result is Outcome.Success) _state.update { it.copy(currentMileage = result.value.currentMileage) }
+        }
     }
 
     fun retryLoad() {
@@ -48,7 +66,13 @@ class TaskFormViewModel(
         _state.update { it.copy(loadError = null) }
         viewModelScope.launch {
             when (val result = maintenance.task(vehicleId, id)) {
-                is Outcome.Success -> _state.update { it.copy(draft = TaskDraft.of(result.value)) }
+                is Outcome.Success -> _state.update {
+                    val task = result.value
+                    it.copy(
+                        draft = TaskDraft.of(task),
+                        neverPerformed = task.lastServiceMileage == null && task.lastServiceDate == null,
+                    )
+                }
                 is Outcome.Failure -> _state.update { it.copy(loadError = result.error) }
             }
         }

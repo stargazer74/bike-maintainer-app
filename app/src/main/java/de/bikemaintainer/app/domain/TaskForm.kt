@@ -56,6 +56,16 @@ data class TaskDraft(
         )
     }
 
+    /**
+     * The entered first due mileage is already behind the vehicle, so a task that was [neverPerformed] would be
+     * overdue at once – most likely the last service was entered there instead of being recorded as maintenance
+     * (app#140). Only a warning: the task can still be saved.
+     */
+    fun firstDueKmPassed(currentMileage: Int?, neverPerformed: Boolean): Boolean {
+        val firstDue = number(firstDueKm) ?: return false
+        return neverPerformed && currentMileage != null && firstDue < currentMileage
+    }
+
     companion object {
         const val MAX_NAME = 255
         const val MAX_DESCRIPTION = 1000

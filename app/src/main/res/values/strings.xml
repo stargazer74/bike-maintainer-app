@@ -392,6 +392,8 @@
     <string name="task_form_interval_months">Interval in months</string>
     <string name="task_form_first_due_km">First due at km (optional)</string>
     <string name="task_form_first_due_months">First due after months (optional)</string>
+    <string name="task_form_first_due_hint">Only for tasks that have never been done: when they are due for the first time – not the last service. The months count from the first registration. Record maintenance that is already done under “Log maintenance”.</string>
+    <string name="task_form_first_due_passed">This task would be overdue right away. Has it already been done? Then record the maintenance under “Log maintenance”.</string>
     <string name="task_form_active">Active</string>
     <string name="task_form_active_hint">Switched-off tasks are neither shown as due nor offered when logging maintenance.</string>
     <string name="task_form_error_name">Please enter a name (up to 255 characters).</string>

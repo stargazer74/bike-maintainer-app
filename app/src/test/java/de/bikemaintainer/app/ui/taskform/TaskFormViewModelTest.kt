@@ -6,8 +6,11 @@ import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.domain.TaskInput
 import de.bikemaintainer.app.domain.TaskStatus
+import de.bikemaintainer.app.domain.Vehicle
+import de.bikemaintainer.app.domain.VehicleType
 import de.bikemaintainer.app.ui.FakeAuthRepository
 import de.bikemaintainer.app.ui.FakeMaintenanceRepository
+import de.bikemaintainer.app.ui.FakeVehicleRepository
 import de.bikemaintainer.app.ui.MainDispatcherRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 class TaskFormViewModelTest {
     @get:Rule val mainRule = MainDispatcherRule()
@@ -72,5 +76,42 @@ class TaskFormViewModelTest {
         vm.save()
         assertEquals(AccessStatus.EXPIRED, auth.access.value.status)
         assertFalse(vm.state.value.saved)
+    }
+
+    private val vehicles = FakeVehicleRepository().apply {
+        vehicleResult = Outcome.Success(
+            Vehicle(7, "Africa Twin", VehicleType.MOTORCYCLE, null, null, 2020, LocalDate.of(2020, 3, 1), 52000),
+        )
+    }
+
+    @Test fun firstDueBelowTheMileageWarnsButCanBeSaved() {
+        maintenance.createTaskResult = Outcome.Success(task)
+        val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
+        vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000") }
+        assertTrue(vm.state.value.firstDueKmPassed)
+        vm.edit { it.copy(firstDueKm = "55000") }
+        assertFalse(vm.state.value.firstDueKmPassed)
+        vm.edit { it.copy(firstDueKm = "50000") }
+        vm.save()
+        assertTrue(vm.state.value.saved)
+    }
+
+    @Test fun aTaskWithAMaintenanceEntryDoesNotWarn() {
+        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500, lastServiceMileage = 48000))
+        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
+        assertFalse(vm.state.value.firstDueKmPassed)
+    }
+
+    @Test fun aNeverPerformedTaskBeingEditedWarns() {
+        maintenance.taskResult = Outcome.Success(task.copy(firstDueKm = 500))
+        val vm = TaskFormViewModel(7, 5, maintenance, auth, vehicles)
+        assertTrue(vm.state.value.firstDueKmPassed)
+    }
+
+    @Test fun withoutTheVehicleThereIsNoWarning() {
+        vehicles.vehicleResult = Outcome.Failure(AppError.NotFound)
+        val vm = TaskFormViewModel(7, null, maintenance, auth, vehicles)
+        vm.edit { it.copy(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000") }
+        assertFalse(vm.state.value.firstDueKmPassed)
     }
 }

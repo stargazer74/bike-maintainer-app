@@ -1,6 +1,7 @@
 package de.bikemaintainer.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,20 @@ class TaskFormTest {
             description = "alle 4", intervalKm = 24000, intervalMonths = null, firstDueKm = 12000, firstDueMonths = null,
         )
         assertEquals(TaskDraft("Ventile", "alle 4", "24000", "", "12000", "", oneTime = false, active = true), TaskDraft.of(task))
+    }
+
+    @Test fun firstDueBelowTheMileageOfANeverPerformedTaskIsPassed() {
+        val draft = TaskDraft(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000")
+        assertTrue(draft.firstDueKmPassed(currentMileage = 52000, neverPerformed = true))
+        assertFalse(draft.firstDueKmPassed(currentMileage = 50000, neverPerformed = true))
+        assertFalse(draft.firstDueKmPassed(currentMileage = 49000, neverPerformed = true))
+    }
+
+    @Test fun firstDueIsNotPassedWithoutAMileageAValueOrWhenAlreadyPerformed() {
+        val draft = TaskDraft(name = "Ölwechsel", intervalKm = "5000", firstDueKm = "50000")
+        assertFalse(draft.firstDueKmPassed(currentMileage = 52000, neverPerformed = false))
+        assertFalse(draft.firstDueKmPassed(currentMileage = null, neverPerformed = true))
+        assertFalse(draft.copy(firstDueKm = "").firstDueKmPassed(currentMileage = 52000, neverPerformed = true))
+        assertFalse(draft.copy(firstDueKm = "x").firstDueKmPassed(currentMileage = 52000, neverPerformed = true))
     }
 }
