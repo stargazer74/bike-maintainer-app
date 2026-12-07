@@ -28,6 +28,20 @@ Feature: The maintenance log book of a vehicle
     And the backend stored the brake pad front "3.5" mm for "Africa Twin"
     And the backend still has the labour cost "60" for "Africa Twin"
 
+  Scenario: Removing all measured values of an entry (app#148)
+    Given the vehicle "Africa Twin" offers the worksheets "Bremsen"
+    And the vehicle "Africa Twin" has a maintenance log on "2026-11-01" at 12000 km with the task "Bremsen prüfen", the brake pad front "35" mm and labour cost "60"
+    And I open the app
+    When I open the vehicle "Africa Twin"
+    Then I see the text "Letzte Messwerte"
+    When I click "01.11.2026 · 12.000 km"
+    Then I see the text "Wartung bearbeiten"
+    When I click "Bremsen entfernen"
+    And I click "Speichern"
+    Then I see the text "Wartung geändert."
+    And the backend stored no measurements for "Africa Twin"
+    And the backend still has the labour cost "60" for "Africa Twin"
+
   Scenario: Deleting an entry
     Given the vehicle "Africa Twin" has a maintenance log on "2026-11-01" at 12000 km with the task "Bremsen prüfen"
     And I open the app

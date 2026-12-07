@@ -205,6 +205,10 @@ class BackendSteps {
         assertEquals(0, BigDecimal(value).compareTo(brakes?.padFront))
     }
 
+    @Then("the backend stored no measurements for {string}")
+    fun storedNoMeasurements(vehicle: String) =
+        assertEquals(null, backend.logs.single { it.vehicleId == backend.vehicle(vehicle).id }.measurements)
+
     @Then("the backend stored the measured value {string} for {string}")
     fun storedCustomValue(value: String, name: String) {
         val spec = backend.customSpecification(name)

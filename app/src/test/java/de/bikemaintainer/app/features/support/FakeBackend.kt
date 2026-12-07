@@ -473,6 +473,8 @@ class FakeBackend(
         logs[logs.indexOf(old)] = response.copy(
             materials = log.materials.orEmpty().map { MaintenanceMaterialResponse(it.name, it.quantity, it.unit, it.partNumber, it.price, it.taskId) },
             laborCost = log.laborCost,
+            // As the backend: left out keeps the stored measurements, an empty object removes them (app#148).
+            measurements = if (log.measurements == null) old.measurements else response.measurements,
         )
         return ok(MaintenanceLogResponse.serializer(), response)
     }
@@ -503,7 +505,7 @@ class FakeBackend(
                             it.discConditionFront, it.discConditionRear, it.fluidCondition,
                         )
                     },
-                )
+                ).takeUnless { it.brakes == null && it.customMeasurements == null } // none left: none, as the backend
             },
         )
     }
