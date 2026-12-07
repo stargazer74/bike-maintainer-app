@@ -39,6 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import de.bikemaintainer.app.domain.AppError
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
@@ -93,6 +96,7 @@ fun LogMaintenanceScreen(
             onToggleTask = viewModel::toggleTask,
             onNotes = viewModel::onNotes,
             onSave = viewModel::save,
+            onDelete = viewModel::delete,
             onScanOdometer = onScanOdometer,
             measurements = MeasurementActions(
                 onRetry = viewModel::retryMeasurements,
@@ -123,6 +127,8 @@ data class LogActions(
     val measurements: MeasurementActions,
     /** Photograph the odometer instead of typing (app#40). */
     val onScanOdometer: () -> Unit = {},
+    /** Deletes the entry of the log book being changed (app#141), after the user confirmed. */
+    val onDelete: () -> Unit = {},
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -132,7 +138,14 @@ fun LogMaintenanceContent(state: LogMaintenanceUiState, today: LocalDate, onBack
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(if (state.editingPending) R.string.pending_edit_title else R.string.log_title)) },
+                title = {
+                    val title = when {
+                        state.editingLog -> R.string.log_edit_title
+                        state.editingPending -> R.string.pending_edit_title
+                        else -> R.string.log_title
+                    }
+                    Text(stringResource(title))
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.back))
@@ -144,6 +157,14 @@ fun LogMaintenanceContent(state: LogMaintenanceUiState, today: LocalDate, onBack
         Box(Modifier.padding(padding).fillMaxSize()) {
             val loadError = state.loadError
             when {
+                state.logGone -> Column(
+                    Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(R.string.log_edit_gone), Modifier.padding(bottom = 8.dp))
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+                }
                 state.pendingGone -> Column(
                     Modifier.fillMaxSize().padding(16.dp),
                     verticalArrangement = Arrangement.Center,
@@ -157,7 +178,13 @@ fun LogMaintenanceContent(state: LogMaintenanceUiState, today: LocalDate, onBack
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ErrorText(stringResource(loadError.vehicleLoadMessageRes()), Modifier.padding(bottom = 8.dp))
+                    // Changing an entry of the log book needs the server (app#141).
+                    val message = if (state.editingLog && loadError == AppError.Network) {
+                        R.string.log_edit_offline
+                    } else {
+                        loadError.vehicleLoadMessageRes()
+                    }
+                    ErrorText(stringResource(message), Modifier.padding(bottom = 8.dp))
                     if (loadError.isNotFound()) {
                         TextButton(onClick = onBack) { Text(stringResource(R.string.back)) }
                     } else {
@@ -221,11 +248,16 @@ private fun Form(state: LogMaintenanceUiState, today: LocalDate, actions: LogAct
             LogError.InvalidMileage -> ErrorText(stringResource(R.string.error_mileage_invalid))
             LogError.NoTask -> ErrorText(stringResource(R.string.error_no_task_selected))
             LogError.Measurements -> ErrorText(stringResource(R.string.error_measurements_invalid))
-            is LogError.Save -> ErrorText(stringResource(error.error.saveMessageRes()))
+            is LogError.Save -> ErrorText(
+                stringResource(
+                    if (state.editingLog && error.error == AppError.Network) R.string.log_edit_offline else error.error.saveMessageRes(),
+                ),
+            )
         }
         Button(onClick = actions.onSave, enabled = !state.locked, modifier = Modifier.fillMaxWidth()) {
             if (state.locked) LoadingIndicator(small = true) else Text(stringResource(R.string.save))
         }
+        if (state.editingLog) DeleteLogButton(enabled = !state.locked, onDelete = actions.onDelete)
     }
 }
 
@@ -311,5 +343,33 @@ private fun RemovedTasks(names: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         known.forEach { ErrorText(stringResource(R.string.pending_edit_task_gone, it)) }
         if (unknown > 0) ErrorText(pluralStringResource(R.plurals.pending_edit_tasks_gone, unknown, unknown))
+    }
+}
+
+/** Deletes the entry of the log book after a confirmation (app#141). */
+@Composable
+private fun DeleteLogButton(enabled: Boolean, onDelete: () -> Unit) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = { confirm = true },
+        enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) {
+        Text(stringResource(R.string.log_delete))
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.log_delete_title)) },
+            text = { Text(stringResource(R.string.log_delete_text)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onDelete()
+                }) { Text(stringResource(R.string.log_delete_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) } },
+        )
     }
 }

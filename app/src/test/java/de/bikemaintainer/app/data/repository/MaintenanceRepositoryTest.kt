@@ -128,4 +128,93 @@ class MaintenanceRepositoryTest {
         val result = runBlocking { repo.logMaintenance(3, LocalDate.of(2026, 11, 9), 24100, setOf(1L), null) }
         assertEquals(Outcome.Failure(AppError.Http(500, null)), result)
     }
+
+    private val STORED_LOG = """{"id":9,"vehicleId":3,"performedAt":"2026-11-09","mileageAtPerformed":24100,
+        "notes":"Öl","performedTaskIds":[1,2],
+        "materials":[{"name":"Motoröl","quantity":4,"unit":"LITER","price":40.5}],"laborCost":60,
+        "currency":"EUR","totalCost":100.5,
+        "measurements":{"tires":{"treadFront":3.5,"treadFrontStatus":"OK","treadRearStatus":"UNKNOWN","pressureFrontStatus":"UNKNOWN","pressureRearStatus":"UNKNOWN"}},"createdAt":"2026-11-09T10:00:00Z"}"""
+
+    private val OLDER_LOG = """{"id":8,"vehicleId":3,"performedAt":"2026-05-01","mileageAtPerformed":20000,
+        "performedTaskIds":[1],"materials":[],"currency":"EUR","createdAt":"2026-05-01T10:00:00Z"}"""
+
+    private fun setUpLogs(handler: (mockwebserver3.RecordedRequest) -> MockResponse): ApiMaintenanceRepository {
+        env = RepositoryTestEnv(tmp.newFile("s.preferences_pb"), handler = handler)
+        runBlocking { env.settings.setServer(env.url, ServerMode.PORTAL) }
+        val offline = de.bikemaintainer.app.data.storage.FileOfflineStore(
+            java.io.File(tmp.root, "offline"),
+            de.bikemaintainer.app.api.infrastructure.Serializer.kotlinxSerializationJson,
+            java.time.Clock.systemUTC(),
+        )
+        return ApiMaintenanceRepository(env.provider, offline)
+    }
+
+    @Test
+    fun logsAreNewestFirstAndReadableOffline() {
+        val repo = setUpLogs { json("[$OLDER_LOG,$STORED_LOG]") }
+        val logs = (runBlocking { repo.logs(3) } as Outcome.Success).value
+        assertEquals("/api/v1/vehicles/3/maintenance-logs", env.requests.single().url.encodedPath)
+        assertEquals(listOf(9L, 8L), logs.map { it.id })
+        val log = logs.first()
+        assertEquals(LocalDate.of(2026, 11, 9), log.performedAt)
+        assertEquals(24100, log.mileage)
+        assertEquals(setOf(1L, 2L), log.taskIds)
+        assertEquals("Öl", log.notes)
+        assertEquals(java.math.BigDecimal("3.5"), log.measurements!!.tires!!.treadFront.value)
+
+        env.server.close() // no connection from here on
+        val offline = runBlocking { repo.logs(3) } as Outcome.Success
+        assertEquals(listOf(9L, 8L), offline.value.map { it.id })
+        assertTrue(offline.asOf != null)
+        assertEquals(listOf(9L, 8L), runBlocking { repo.storedLogs(3) }!!.value.map { it.id })
+    }
+
+    @Test
+    fun updatingALogKeepsMaterialsAndLaborCost() {
+        val repo = setUpLogs { req -> if (req.method == "GET") json(STORED_LOG) else json(STORED_LOG) }
+        val result = runBlocking {
+            repo.updateLog(3, 9, LocalDate.of(2026, 11, 10), 24200, setOf(1L), "  ", null)
+        }
+        assertEquals(Outcome.Success(Unit), result)
+        val (get, put) = env.requests
+        assertEquals("GET", get.method)
+        assertEquals("/api/v1/vehicles/3/maintenance-logs/9", get.url.encodedPath)
+        assertEquals("PUT", put.method)
+        assertEquals("/api/v1/vehicles/3/maintenance-logs/9", put.url.encodedPath)
+        val body = Json.parseToJsonElement(put.body!!.utf8()).jsonObject
+        assertEquals("2026-11-10", body["performedAt"]!!.jsonPrimitive.content)
+        assertEquals("24200", body["mileageAtPerformed"]!!.jsonPrimitive.content)
+        assertEquals(listOf("1"), body["performedTaskIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertTrue(body["notes"] == null || body["notes"] == JsonNull)
+        assertTrue(body["measurements"] == null || body["measurements"] == JsonNull)
+        val material = body["materials"]!!.jsonArray.single().jsonObject
+        assertEquals("Motoröl", material["name"]!!.jsonPrimitive.content)
+        assertEquals("LITER", material["unit"]!!.jsonPrimitive.content)
+        assertEquals("40.5", material["price"]!!.jsonPrimitive.content)
+        assertEquals("60", body["laborCost"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun updatingADeletedLogIsNotFound() {
+        val repo = setUpLogs { json("{}", 404) }
+        val result = runBlocking { repo.updateLog(3, 9, LocalDate.of(2026, 11, 10), 24200, setOf(1L), null, null) }
+        assertEquals(Outcome.Failure(AppError.NotFound), result)
+        assertEquals(1, env.requests.size)
+    }
+
+    @Test
+    fun loadingAndDeletingALog() {
+        val repo = setUpLogs { req -> if (req.method == "DELETE") MockResponse.Builder().code(204).build() else json(STORED_LOG) }
+        val log = (runBlocking { repo.log(3, 9) } as Outcome.Success).value
+        assertEquals(9L, log.id)
+        assertEquals(Outcome.Success(Unit), runBlocking { repo.deleteLog(3, 9) })
+        assertEquals("DELETE", env.requests.last().method)
+        assertEquals("/api/v1/vehicles/3/maintenance-logs/9", env.requests.last().url.encodedPath)
+    }
+
+    @Test
+    fun deletingAnAlreadyDeletedLogIsNotFound() {
+        val repo = setUpLogs { json("{}", 404) }
+        assertEquals(Outcome.Failure(AppError.NotFound), runBlocking { repo.deleteLog(3, 9) })
+    }
 }

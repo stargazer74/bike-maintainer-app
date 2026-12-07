@@ -1,10 +1,13 @@
 package de.bikemaintainer.app.data.repository
 
 import de.bikemaintainer.app.api.models.MaintenanceLogRequest
+import de.bikemaintainer.app.api.models.MaintenanceLogResponse
+import de.bikemaintainer.app.api.models.MaintenanceMaterialRequest
 import de.bikemaintainer.app.api.models.MaintenanceTaskRequest
 import de.bikemaintainer.app.data.network.ApiProvider
 import de.bikemaintainer.app.data.storage.OfflineStore
 import de.bikemaintainer.app.data.storage.OutboxEntry
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.Measurements
 import de.bikemaintainer.app.domain.AppError
@@ -15,6 +18,7 @@ import de.bikemaintainer.app.domain.TaskInput
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
+import kotlinx.serialization.builtins.ListSerializer
 
 /** Maintenance tasks and logs; implemented by [ApiMaintenanceRepository], faked in UI tests. */
 interface MaintenanceRepository {
@@ -46,6 +50,32 @@ interface MaintenanceRepository {
         /** Kept with a queued log, to name a task deleted before it is sent (app#70). */
         taskNames: Map<Long, String> = emptyMap(),
     ): Outcome<Recorded>
+
+    /** The log book, newest first; without a connection the stored one (app#141). */
+    suspend fun logs(vehicleId: Long): Outcome<List<MaintenanceLog>>
+
+    /** The log book as stored on the device, without asking the server. */
+    suspend fun storedLogs(vehicleId: Long): Snapshot<List<MaintenanceLog>>? = null
+
+    /** One entry, online only: it is opened to be changed. */
+    suspend fun log(vehicleId: Long, logId: Long): Outcome<MaintenanceLog>
+
+    /**
+     * Replaces the entry [logId], online only. Materials and labour cost, which the app does not show, are taken over
+     * unchanged from the server's current version.
+     */
+    suspend fun updateLog(
+        vehicleId: Long,
+        logId: Long,
+        performedAt: LocalDate,
+        mileage: Int,
+        taskIds: Set<Long>,
+        notes: String?,
+        measurements: Measurements?,
+    ): Outcome<Unit>
+
+    /** Deletes the entry [logId], online only. */
+    suspend fun deleteLog(vehicleId: Long, logId: Long): Outcome<Unit>
 }
 
 /** Without a connection, the task lists come from [offline] (see [callCached]); single tasks are edited online only. */
@@ -128,7 +158,68 @@ class ApiMaintenanceRepository(
             else -> result as Outcome.Failure
         }
     }
+
+    override suspend fun logs(vehicleId: Long): Outcome<List<MaintenanceLog>> =
+        provider.callCached(offline, OfflineKeys.logs(vehicleId), LOGS) { it.logs.listMaintenanceLogs(vehicleId) }
+            .map { it.toLogBook() }
+
+    override suspend fun storedLogs(vehicleId: Long): Snapshot<List<MaintenanceLog>>? =
+        offline.load(OfflineKeys.logs(vehicleId), LOGS)?.let { Snapshot(it.value.toLogBook(), it.fetchedAt) }
+
+    override suspend fun log(vehicleId: Long, logId: Long): Outcome<MaintenanceLog> =
+        provider.callStored { it.logs.getMaintenanceLog(vehicleId, logId) }.map { it.toDomain() }
+
+    override suspend fun updateLog(
+        vehicleId: Long,
+        logId: Long,
+        performedAt: LocalDate,
+        mileage: Int,
+        taskIds: Set<Long>,
+        notes: String?,
+        measurements: Measurements?,
+    ): Outcome<Unit> {
+        // PUT replaces the whole entry: what the app does not show comes from the server's current version.
+        val current = when (val result = provider.callStored { it.logs.getMaintenanceLog(vehicleId, logId) }) {
+            is Outcome.Failure -> return result
+            is Outcome.Success -> result.value
+        }
+        val request = MaintenanceLogRequest(
+            clientEntryId = current.clientEntryId,
+            performedAt = performedAt,
+            mileageAtPerformed = mileage,
+            notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+            performedTaskIds = taskIds,
+            materials = current.materials.map {
+                MaintenanceMaterialRequest(it.name, it.quantity, it.unit, it.partNumber, it.price, it.taskId)
+            },
+            laborCost = current.laborCost,
+            measurements = measurements?.takeUnless { it.isEmpty }?.toRequest(),
+        )
+        return provider.callStored { it.logs.updateMaintenanceLog(vehicleId, logId, request) }.map { }
+            .unreadableCreatedAsSaved()
+    }
+
+    override suspend fun deleteLog(vehicleId: Long, logId: Long): Outcome<Unit> =
+        provider.callStoredNoBody { it.logs.deleteMaintenanceLog(vehicleId, logId) }
+
+    private companion object {
+        val LOGS = ListSerializer(MaintenanceLogResponse.serializer())
+    }
 }
+
+/** Newest first; on the same day the later recorded one first. */
+private fun List<MaintenanceLogResponse>.toLogBook(): List<MaintenanceLog> =
+    sortedWith(compareByDescending<MaintenanceLogResponse> { it.performedAt }.thenByDescending { it.createdAt })
+        .map { it.toDomain() }
+
+private fun MaintenanceLogResponse.toDomain() = MaintenanceLog(
+    id = id,
+    performedAt = performedAt,
+    mileage = mileageAtPerformed,
+    taskIds = performedTaskIds.orEmpty().toSet(),
+    notes = notes,
+    measurements = measurements?.toDomain(),
+)
 
 /** Blank [notes] are not sent (the spec requires at least one character); empty [measurements] neither. */
 internal fun logRequest(

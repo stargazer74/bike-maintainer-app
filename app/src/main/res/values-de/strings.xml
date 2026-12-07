@@ -533,4 +533,16 @@
     <string name="custom_spec_error_limit">Ein Fahrzeug hat höchstens 50 aktive Sollwerte.</string>
     <string name="custom_spec_error_limit_reached">Dieses Fahrzeug hat schon die höchstmögliche Zahl aktiver Sollwerte.</string>
     <string name="error_custom_spec_not_found">Diesen Sollwert gibt es nicht mehr.</string>
+    <string name="log_book_title">Wartungsbuch</string>
+    <string name="log_book_show_all">Alle anzeigen (%1$d)</string>
+    <string name="log_book_entry">%1$s · %2$s</string>
+    <string name="log_edit_title">Wartung bearbeiten</string>
+    <string name="log_edit_gone">Der Eintrag wurde in der Web-App gelöscht.</string>
+    <string name="log_edit_offline">Bearbeiten geht nur mit Verbindung.</string>
+    <string name="log_delete">Wartung löschen</string>
+    <string name="log_delete_confirm">Löschen</string>
+    <string name="log_delete_title">Wartung löschen?</string>
+    <string name="log_delete_text">Der Eintrag wird mit seinen Messwerten gelöscht.</string>
+    <string name="log_changed">Wartung geändert.</string>
+    <string name="log_deleted">Wartung gelöscht.</string>
 </resources>

@@ -10,6 +10,7 @@ import io.cucumber.java.en.Given
 import io.cucumber.java.en.Then
 import io.cucumber.java.en.When
 import java.math.BigDecimal
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -141,6 +142,27 @@ class BackendSteps {
     fun customMeasured(name: String, value: String, km: Int) {
         val spec = backend.customSpecification(name)
         backend.addCustomMeasurement(backend.vehicleOfCustom(spec.id), spec.id, BigDecimal(value), km)
+    }
+
+    @Given("the vehicle {string} has a maintenance log on {string} at {int} km with the task {string}")
+    fun log(vehicle: String, date: String, km: Int, task: String) {
+        backend.addLog(backend.vehicle(vehicle).id, LocalDate.parse(date), km, listOf(backend.task(task).id))
+    }
+
+    @Given("the vehicle {string} has a maintenance log on {string} at {int} km with the task {string}, the brake pad front {string} mm and labour cost {string}")
+    fun logWithBrakes(vehicle: String, date: String, km: Int, task: String, pad: String, cost: String) {
+        backend.addLog(backend.vehicle(vehicle).id, LocalDate.parse(date), km, listOf(backend.task(task).id), BigDecimal(pad), BigDecimal(cost))
+    }
+
+    @Given("the maintenance log at {int} km was deleted in the web app")
+    fun logDeletedElsewhere(km: Int) {
+        backend.removeLog(km)
+    }
+
+    @Then("the backend still has the labour cost {string} for {string}")
+    fun keptLaborCost(cost: String, vehicle: String) {
+        val log = backend.logs.single { it.vehicleId == backend.vehicle(vehicle).id }
+        assertEquals(0, BigDecimal(cost).compareTo(log.laborCost))
     }
 
     /** "-" means no limit. */

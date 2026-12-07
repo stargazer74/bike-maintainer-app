@@ -293,6 +293,11 @@ fun AppNavHost(deps: AppDependencies, start: Any, navController: NavHostControll
                 onDeleted = { entry.onNextResume { navController.popBackStack(route, inclusive = true) } },
                 deleteRequested = entry.savedStateHandle.getStateFlow(DELETE_VEHICLE_KEY, false),
                 onDeleteRequestConsumed = { entry.savedStateHandle[DELETE_VEHICLE_KEY] = false },
+                onEditLog = { logId ->
+                    if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
+                        navController.navigate(LogMaintenanceRoute(route.vehicleId, logId = logId))
+                    }
+                },
                 onEditPendingLog = { id ->
                     if (entry.lifecycle.currentState == Lifecycle.State.RESUMED) {
                         navController.navigate(LogMaintenanceRoute(route.vehicleId, id))
@@ -405,6 +410,7 @@ fun AppNavHost(deps: AppDependencies, start: Any, navController: NavHostControll
                             accessSource = deps.auth,
                             pendingId = route.pendingId,
                             pending = deps.pending,
+                            logId = route.logId,
                         )
                     }
                 },

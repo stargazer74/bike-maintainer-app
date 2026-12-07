@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.domain.TaskStatus
@@ -193,5 +194,54 @@ class LogMaintenanceScreenTest {
         compose.waitForIdle()
         assertEquals(listOf(LogResult.UPDATED), done)
         assertEquals(0, maintenance.logCalls.size)
+    }
+
+    private fun showLog(log: Outcome<MaintenanceLog>) {
+        vehicles.vehicleResult = Outcome.Success(vehicle)
+        maintenance.tasksResult = Outcome.Success(listOf(task(1, "Ölwechsel", TaskStatus.OK)))
+        maintenance.singleLogResult = log
+        val vm = LogMaintenanceViewModel(
+            3, vehicles, maintenance, SavedStateHandle(), FakeMeasurementRepository(), today = { today }, logId = 9,
+        )
+        compose.setContent { LogMaintenanceScreen(vm, onBack = {}, onDone = { done += it }) }
+    }
+
+    private val entry = MaintenanceLog(9, LocalDate.of(2026, 11, 1), 24100, setOf(1L), null, null)
+
+    @Test fun anEntryOfTheLogBookCanBeDeletedAfterAsking() {
+        showLog(Outcome.Success(entry))
+        compose.onNodeWithText("Wartung bearbeiten").assertExists()
+        compose.onNodeWithText("Wartung löschen").performScrollTo().performClick()
+        compose.onNodeWithText("Wartung löschen?").assertExists()
+        compose.onNodeWithText("Abbrechen").performClick()
+        assertEquals(emptyList<Pair<Long, Long>>(), maintenance.deleteLogCalls)
+
+        compose.onNodeWithText("Wartung löschen").performScrollTo().performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(3L to 9L), maintenance.deleteLogCalls)
+        assertEquals(listOf(LogResult.DELETED), done)
+    }
+
+    @Test fun aNewMaintenanceHasNoDeleteButton() {
+        show()
+        compose.onNodeWithText("Wartung löschen").assertDoesNotExist()
+    }
+
+    @Test fun anEntryDeletedInTheWebAppSaysSo() {
+        showLog(Outcome.Failure(AppError.NotFound))
+        compose.onNodeWithText("Der Eintrag wurde in der Web-App gelöscht.").assertExists()
+    }
+
+    @Test fun withoutAConnectionAnEntryCannotBeChanged() {
+        showLog(Outcome.Failure(AppError.Network))
+        compose.onNodeWithText("Bearbeiten geht nur mit Verbindung.").assertExists()
+    }
+
+    @Test fun savingWithoutAConnectionSaysEditingNeedsOne() {
+        maintenance.updateLogResult = Outcome.Failure(AppError.Network)
+        showLog(Outcome.Success(entry))
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        compose.onNodeWithText("Bearbeiten geht nur mit Verbindung.").performScrollTo().assertExists()
     }
 }

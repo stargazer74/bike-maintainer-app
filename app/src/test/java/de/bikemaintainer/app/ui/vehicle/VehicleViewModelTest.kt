@@ -4,6 +4,7 @@ import de.bikemaintainer.app.domain.Access
 import de.bikemaintainer.app.domain.AccessStatus
 import de.bikemaintainer.app.domain.Account
 import de.bikemaintainer.app.domain.AppError
+import de.bikemaintainer.app.domain.MaintenanceLog
 import de.bikemaintainer.app.domain.MaintenanceTask
 import de.bikemaintainer.app.domain.Outcome
 import de.bikemaintainer.app.domain.Snapshot
@@ -508,5 +509,29 @@ class VehicleViewModelTest {
         assertNull(vm.state.value.vehicle)
         assertFalse(vm.state.value.updating)
         vehicles.vehicleGate!!.complete(Unit)
+    }
+
+    private fun log(id: Long) = MaintenanceLog(id, LocalDate.of(2026, 11, id.toInt()), 12000 + id.toInt(), setOf(1L), null, null)
+
+    @Test fun theLogBookIsLoadedWithTheVehicle() {
+        maintenance.logsResult = Outcome.Success(listOf(log(2), log(1)))
+        val state = viewModel().state.value
+        assertEquals(listOf(2L, 1L), state.logs!!.map { it.id })
+        assertEquals(listOf(7L), maintenance.logsCalls)
+    }
+
+    @Test fun aLogBookThatCannotBeLoadedIsOnlyHidden() {
+        maintenance.logsResult = Outcome.Failure(AppError.Network)
+        val state = viewModel().state.value
+        assertNull(state.logs)
+        assertEquals(vehicle, state.vehicle)
+    }
+
+    @Test fun theLogBookIsReloadedWithTheVehicle() {
+        maintenance.logsResult = Outcome.Success(listOf(log(1)))
+        val vm = viewModel()
+        maintenance.logsResult = Outcome.Success(listOf(log(2), log(1)))
+        vm.refresh()
+        assertEquals(listOf(2L, 1L), vm.state.value.logs!!.map { it.id })
     }
 }
