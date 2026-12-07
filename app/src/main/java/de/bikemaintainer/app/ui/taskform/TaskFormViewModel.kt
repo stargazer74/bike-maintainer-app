@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 data class TaskFormUiState(
@@ -25,12 +26,21 @@ data class TaskFormUiState(
     val saveError: AppError? = null,
     /** The task is saved; the screen leaves once. */
     val saved: Boolean = false,
-    /** Mileage of the vehicle, `null` while unknown (then there is no warning). */
+    /** Mileage of the vehicle, `null` while unknown (then saving does not ask). */
     val currentMileage: Int? = null,
-    /** The task has no maintenance entry yet, so its first due values are what counts. */
-    val neverPerformed: Boolean = true,
+    /** Last maintenance of the task; both `null` while it has none (or for a new task). */
+    val lastServiceDate: LocalDate? = null,
+    val lastServiceMileage: Int? = null,
+    /** Saving waits for the answer to "overdue right away?" (app#145). */
+    val askOverdue: Boolean = false,
 ) {
-    /** Warn that the task would be overdue at once (app#140). */
+    /**
+     * The task has no maintenance entry yet, so its first due values are what counts. With one, its interval counts
+     * from the last maintenance and the first due fields are hidden (app#145).
+     */
+    val neverPerformed: Boolean get() = lastServiceDate == null && lastServiceMileage == null
+
+    /** The task would be overdue at once (app#140): saving asks first (app#145). */
     val firstDueKmPassed: Boolean get() = draft?.firstDueKmPassed(currentMileage, neverPerformed) == true
 }
 
@@ -70,7 +80,8 @@ class TaskFormViewModel(
                     val task = result.value
                     it.copy(
                         draft = TaskDraft.of(task),
-                        neverPerformed = task.lastServiceMileage == null && task.lastServiceDate == null,
+                        lastServiceDate = task.lastServiceDate,
+                        lastServiceMileage = task.lastServiceMileage,
                     )
                 }
                 is Outcome.Failure -> _state.update { it.copy(loadError = result.error) }
@@ -82,14 +93,34 @@ class TaskFormViewModel(
         if (s.saving || s.saved || s.draft == null) s else s.copy(draft = change(s.draft), saveError = null)
     }
 
+    /**
+     * Saves; a first due mileage behind the vehicle asks first (app#145), since it is most likely the last service
+     * typed in the wrong place. A never-done task that really is overdue is saved via [confirmOverdue].
+     */
     fun save() {
         val s = _state.value
         if (s.saving || s.saved) return
-        val input = s.draft?.toInput()
-        if (input == null) {
+        if (s.draft?.toInput() == null) {
             _state.update { it.copy(showErrors = true) }
             return
         }
+        if (s.firstDueKmPassed) _state.update { it.copy(askOverdue = true) } else send()
+    }
+
+    /** "Trotzdem speichern". */
+    fun confirmOverdue() {
+        if (!_state.value.askOverdue) return
+        _state.update { it.copy(askOverdue = false) }
+        send()
+    }
+
+    /** "Zurück": back to the form, nothing is saved. */
+    fun dismissOverdue() = _state.update { it.copy(askOverdue = false) }
+
+    private fun send() {
+        val s = _state.value
+        if (s.saving || s.saved) return
+        val input = s.draft?.toInput() ?: return
         _state.update { it.copy(saving = true, saveError = null, showErrors = true) }
         viewModelScope.launch {
             val result = if (taskId == null) {

@@ -27,16 +27,29 @@ Feature: Maintenance tasks of a vehicle
     And I click "Speichern"
     Then I see the text "Bitte ein Intervall in km und/oder Monaten eingeben."
 
-  Scenario: A first due mileage already passed is only a warning
+  Scenario: Saving a task that would be overdue right away asks first
     Given I open the app
     When I open the vehicle "Africa Twin"
     And I click "Aufgabe hinzufügen"
     And I fill in "Name" with "Ölwechsel"
     And I fill in "Intervall in km" with "5000"
     And I fill in "Erstmals fällig bei km (optional)" with "10000"
-    Then I see the text "Diese Aufgabe wäre sofort überfällig. Wurde sie schon erledigt? Dann erfasse die Wartung über „Wartung erfassen“."
+    And I click "Speichern"
+    Then I see the text "Diese Aufgabe wäre sofort überfällig. Wurde sie schon erledigt? Dann trag sie über „Wartung erfassen“ ein."
+    When I click "Zurück"
+    Then I see the text "Neue Aufgabe"
+    And the backend has no task "Ölwechsel"
     When I click "Speichern"
+    And I click "Trotzdem speichern"
     Then the backend has the task "Ölwechsel" every 5000 km for "Africa Twin"
+
+  Scenario: A task already done shows its last maintenance instead of first due
+    Given the vehicle "Africa Twin" has the task "Ölwechsel" every 6000 km, last done at 9000 km
+    And I open the app
+    When I open the vehicle "Africa Twin"
+    And I click "Ölwechsel"
+    Then I see the text "Zuletzt erledigt bei 9.000 km."
+    And I do not see the text "Erstmals fällig bei km (optional)"
 
   Scenario: The status of a task by kilometres
     Given the vehicle "Africa Twin" has the task "Ölwechsel" every 6000 km, last done at 6000 km
